@@ -57,8 +57,7 @@ class BuyerServersService {
   /// serves none), or null when the fetch FAILED (offline / endpoint
   /// down / bad response) — the caller keeps the last good cache on
   /// null. Never throws, never logs links.
-  static Future<List<VpnServer>?> fetchBuyerServers(
-      AppStore store) async {
+  static Future<List<VpnServer>?> fetchBuyerServers(AppStore store) async {
     final code = store.noAdsCode;
     if (code == null || code.isEmpty || !store.hasNoAdsAccess) {
       return const [];
@@ -82,8 +81,12 @@ class BuyerServersService {
           final rawList = j['servers'] ?? j['links'];
           if (rawList is List) {
             return rawList
-                .map((e) => VpnServer.parseShareLink(e.toString(),
-                    subscriptionId: AppStore.buyerSubId))
+                .map(
+                  (e) => VpnServer.parseShareLink(
+                    e.toString(),
+                    subscriptionId: AppStore.buyerSubId,
+                  ),
+                )
                 .whereType<VpnServer>()
                 .toList();
           }
@@ -92,8 +95,10 @@ class BuyerServersService {
       } catch (_) {
         // Not JSON — fall through to plain subscription body parsing.
       }
-      return VpnServer.parseSubscriptionBody(res.body,
-          subscriptionId: AppStore.buyerSubId);
+      return VpnServer.parseSubscriptionBody(
+        res.body,
+        subscriptionId: AppStore.buyerSubId,
+      );
     } catch (_) {
       return null;
     }

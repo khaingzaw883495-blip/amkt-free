@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../models/vpn_server.dart';
 import '../services/ad_config.dart';
+import '../models/vpn_server.dart';
 import '../services/app_store.dart';
 import '../services/app_update.dart';
 import '../services/buyer_servers.dart';
@@ -14,11 +14,13 @@ import '../services/home_widget_service.dart';
 import '../services/network_tools.dart';
 import '../services/notifications.dart';
 import '../services/per_app_vpn.dart';
+import '../services/price_service.dart';
 import '../services/subscription_service.dart';
 import '../services/time_credit.dart';
 import '../services/vpn_engine.dart';
 import '../widgets/ad_banner.dart';
 import '../widgets/interstitial_ad.dart';
+import '../widgets/own_ad_popup.dart';
 import '../widgets/update_dialog.dart';
 import 'settings_page.dart';
 
@@ -109,8 +111,7 @@ class _MainScreenState extends State<MainScreen> {
 
     final credit = _timeCredit;
     if (store == null || credit == null) return;
-    if (state == VpnState.connected &&
-        !store.hidesAdsFor(engine.currentServer)) {
+    if (!store.hasPaidAccess) {
       credit.startCountdown(onExpired: _onTimeCreditExpired);
     } else {
       credit.stopCountdown();
@@ -134,9 +135,11 @@ class _MainScreenState extends State<MainScreen> {
       if (_sessionBufferedDelta >= 256 * 1024) {
         final toFlush = _sessionBufferedDelta;
         _sessionBufferedDelta = 0;
-        unawaited(store.addTotalDataBytes(toFlush).then((_) {
-          if (mounted) setState(() {});
-        }));
+        unawaited(
+          store.addTotalDataBytes(toFlush).then((_) {
+            if (mounted) setState(() {});
+          }),
+        );
       }
     }
   }
@@ -227,9 +230,10 @@ class _MainScreenState extends State<MainScreen> {
   Future<bool> _showAddTimeDialog() async {
     final credit = _timeCredit;
     if (credit == null) return false;
-    await launchUrl(Uri.parse(AdConfigService.current.adLink),
-            mode: LaunchMode.externalApplication)
-        .catchError((_) => false);
+    await launchUrl(
+      Uri.parse('https://asiafilm.org/4/e7bc65934a2fb9eef0e7b8c88cef974e'),
+      mode: LaunchMode.externalApplication,
+    ).catchError((_) => false);
     if (!mounted) return false;
     final added = await showDialog<bool>(
       context: context,
@@ -276,12 +280,19 @@ class _MainScreenState extends State<MainScreen> {
       _timeCredit = credit;
       _loading = false;
     });
+    if (!store.hasPaidAccess) {
+      credit.startCountdown(onExpired: _onTimeCreditExpired);
+    }
     final launchedUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
     if (mounted && launchedUri != null) _handleWidgetUri(launchedUri);
+    await AdConfigService.refresh();
+    if (mounted && !store.hasNoAdsAccess) {
+      await OwnAdPopup.showIfEligible(context);
+    }
     unawaited(_refreshAll(silent: true));
-    unawaited(_checkUpdate());
-    unawaited(HomeWidgetService.update(
-        VpnEngine.instance.state, store.selectedServer));
+    unawaited(
+      HomeWidgetService.update(VpnEngine.instance.state, store.selectedServer),
+    );
   }
 
   void _snack(String msg) {
@@ -314,8 +325,10 @@ class _MainScreenState extends State<MainScreen> {
     for (final sub in store.subscriptions) {
       if (sub.id == AppStore.freeSubId) continue;
       try {
-        final fetch = await SubscriptionService.fetchWithInfo(sub.url,
-            subscriptionId: sub.id);
+        final fetch = await SubscriptionService.fetchWithInfo(
+          sub.url,
+          subscriptionId: sub.id,
+        );
         if (fetch.servers.isNotEmpty) {
           await store.saveServers(sub.id, fetch.servers);
         }
@@ -342,9 +355,11 @@ class _MainScreenState extends State<MainScreen> {
     if (mounted) {
       setState(() => _refreshing = false);
       if (!silent) {
-        _snack(failed.isEmpty
-            ? 'Server $total ခု ရပြီ'
-            : 'တချို့ subscription ဆွဲမရပါ: ${failed.join(', ')}');
+        _snack(
+          failed.isEmpty
+              ? 'Server $total ခု ရပြီ'
+              : 'တချို့ subscription ဆွဲမရပါ: ${failed.join(', ')}',
+        );
       }
     }
     unawaited(NotificationService.refreshReminders(store));
@@ -355,8 +370,9 @@ class _MainScreenState extends State<MainScreen> {
         !VpnEngine.instance.isConnected) {
       await _autoPickFastestIfUnselected(store);
     }
-    unawaited(HomeWidgetService.update(
-        VpnEngine.instance.state, store.selectedServer));
+    unawaited(
+      HomeWidgetService.update(VpnEngine.instance.state, store.selectedServer),
+    );
   }
 
   Future<void> _autoPickFastestIfUnselected(AppStore store) async {
@@ -396,8 +412,11 @@ class _MainScreenState extends State<MainScreen> {
         batch.map<Future<MapEntry<String, int?>>>((s) async {
           try {
             final sw = Stopwatch()..start();
-            final sock = await Socket.connect(s.address, s.port,
-                timeout: const Duration(seconds: 3));
+            final sock = await Socket.connect(
+              s.address,
+              s.port,
+              timeout: const Duration(seconds: 3),
+            );
             sw.stop();
             sock.destroy();
             return MapEntry(s.id, sw.elapsedMilliseconds);
@@ -443,19 +462,25 @@ class _MainScreenState extends State<MainScreen> {
     }
     await _selectServer(best);
     _snack(
-        'အမြန်ဆုံး ရွေးပြီးပြီ — ${best.countryFlag} ${best.countryName} ($bestPing ms)');
+      'အမြန်ဆုံး ရွေးပြီးပြီ — ${best.countryFlag} ${best.countryName} ($bestPing ms)',
+    );
   }
 
   Future<void> _checkUpdate() async {
     if (_updateDialogShown) return;
     final info = await AppUpdateService.checkForUpdate();
-    if (info == null || !mounted) return;
+    if (!mounted) return;
+    if (info == null) {
+      _snack('နောက်ဆုံး version ဖြစ်နေပါပြီ');
+      return;
+    }
     _updateDialogShown = true;
     await showDialog(
       context: context,
       barrierDismissible: false,
       builder: (_) => UpdateDialog(info: info),
     );
+    _updateDialogShown = false;
   }
 
   Future<void> _onConnectPressed() async {
@@ -513,8 +538,7 @@ class _MainScreenState extends State<MainScreen> {
     if (engine.isConnected || engine.state == VpnState.connecting) {
       // Same server already active — nothing to do.
       if (engine.currentServer?.id == server.id) return;
-      final canInstantSwitch =
-          store.hasPaidAccess || store.hidesAdsFor(server);
+      final canInstantSwitch = store.hasPaidAccess || store.hidesAdsFor(server);
       if (!canInstantSwitch) {
         _snack('အရင် Disconnect လုပ်ပါ');
         return;
@@ -524,7 +548,8 @@ class _MainScreenState extends State<MainScreen> {
       await store.setSelectedServerId(server.id);
       if (mounted) setState(() {});
       _snack(
-          'ဆာဗာ ပြောင်းချိတ်နေတယ် — ${server.countryFlag} ${_serverDisplayName(store, server)}');
+        'ဆာဗာ ပြောင်းချိတ်နေတယ် — ${server.countryFlag} ${_serverDisplayName(store, server)}',
+      );
       try {
         await PerAppVpnService.applyStoredSelection(store);
         await engine.connect(server);
@@ -544,12 +569,19 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   Future<void> _showBuyPremiumDialog() async {
+    // Refresh on every dialog open so a changed prices.json is reflected
+    // without requiring an app update. The notifier rebuilds the price line
+    // while the dialog is open if the request completes after it appears.
+    unawaited(PriceService.refresh());
     final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Buy Premium'),
-        content: const Text(
-          'Premium Servers — ၃,၅၀၀ Ks/month\n\n• ကြော်ငြာ မပေါ်ဘူး\n• ၇ စက္ကန့် မစောင့်ရဘူး\n• VIP Server တွေ တန်းချိန်းသုံးနိုင်တယ်',
+        content: ValueListenableBuilder<String>(
+          valueListenable: PriceService.display,
+          builder: (context, price, _) => Text(
+            'Premium Servers — $price\n\n• ကြော်ငြာ မပေါ်ဘူး\n• ၇ စက္ကန့် မစောင့်ရဘူး\n• VIP Server တွေ တန်းချိန်းသုံးနိုင်တယ်',
+          ),
         ),
         actions: [
           TextButton(
@@ -568,9 +600,10 @@ class _MainScreenState extends State<MainScreen> {
       ),
     );
     if (action == 'buy') {
-      await launchUrl(Uri.parse('https://t.me/mmoutlinekey_bot'),
-              mode: LaunchMode.externalApplication)
-          .catchError((_) => false);
+      await launchUrl(
+        Uri.parse('https://t.me/mmoutlinekey_bot'),
+        mode: LaunchMode.externalApplication,
+      ).catchError((_) => false);
     } else if (action == 'code' && mounted) {
       setState(() => _tabIndex = 1); // Settings tab (2 tabs total)
     }
@@ -660,10 +693,11 @@ class _MainScreenState extends State<MainScreen> {
       }
     }
     final servers = store.serversCache[server.subscriptionId] ?? [];
-    final group =
-        servers.where((s) => s.countryCode == server.countryCode).toList();
+    final group = servers
+        .where((s) => s.countryCode == server.countryCode)
+        .toList();
     final idx = group.indexWhere((s) => s.id == server.id);
-    return 'Server ${idx >= 0 ? idx + 1 : 1}';
+    return '${server.countryName} ${idx >= 0 ? idx + 1 : 1}';
   }
 
   bool _isIpv4(String s) {
@@ -697,9 +731,10 @@ class _MainScreenState extends State<MainScreen> {
               children: [
                 CircularProgressIndicator(),
                 SizedBox(height: 16),
-                Text('AMKT VPN',
-                    style:
-                        TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(
+                  'AMKT VPN',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
               ],
             ),
           ),
@@ -729,18 +764,20 @@ class _MainScreenState extends State<MainScreen> {
               child: const Icon(Icons.bolt, color: Colors.white),
             ),
             const SizedBox(width: 10),
-            const Text('AMKT VPN',
-                style: TextStyle(fontWeight: FontWeight.bold)),
+            const Text(
+              'AMKT VPN',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
             if (store.hasPaidAccess) ...[
               const SizedBox(width: 8),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: Colors.amber.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                      color: Colors.amber.withValues(alpha: 0.6)),
+                    color: Colors.amber.withValues(alpha: 0.6),
+                  ),
                 ),
                 child: const Text(
                   'VIP',
@@ -773,6 +810,7 @@ class _MainScreenState extends State<MainScreen> {
               _sessionBufferedDelta = 0;
               if (mounted) setState(() {});
             },
+            onCheckForUpdate: _checkUpdate,
           ),
         ],
       ),
@@ -814,6 +852,10 @@ class _MainScreenState extends State<MainScreen> {
         const SizedBox(height: 14),
         _buildServerSelectorCard(store),
         const SizedBox(height: 12),
+        if (!store.hasPaidAccess) ...[
+          const Center(child: LargeAdsterraBanner()),
+          const SizedBox(height: 12),
+        ],
         _buildPlanInfoCard(store),
         _buildTotalUsageAndToolsRow(store),
         if (!store.hasPaidAccess) ...[
@@ -840,14 +882,14 @@ class _MainScreenState extends State<MainScreen> {
     final connectGradient = connected
         ? const [Color(0xFF10B981), Color(0xFF059669)]
         : isDark
-            ? const [Color(0xFF8B5CF6), Color(0xFF22D3EE)]
-            : const [Color(0xFF1D8FE1), Color(0xFF38BDF8)];
+        ? const [Color(0xFF8B5CF6), Color(0xFF22D3EE)]
+        : const [Color(0xFF1D8FE1), Color(0xFF38BDF8)];
 
     final glowColor = connected
         ? const Color(0xFF10B981)
         : isDark
-            ? const Color(0xFF8B5CF6)
-            : const Color(0xFF1D8FE1);
+        ? const Color(0xFF8B5CF6)
+        : const Color(0xFF1D8FE1);
 
     final inner = Column(
       children: [
@@ -861,8 +903,8 @@ class _MainScreenState extends State<MainScreen> {
                 color: connected
                     ? Colors.green
                     : connecting
-                        ? Colors.amber
-                        : Colors.grey,
+                    ? Colors.amber
+                    : Colors.grey,
                 shape: BoxShape.circle,
               ),
             ),
@@ -871,12 +913,9 @@ class _MainScreenState extends State<MainScreen> {
               connected
                   ? 'Connected'
                   : connecting
-                      ? 'Connecting…'
-                      : 'Not connected',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+                  ? 'Connecting…'
+                  : 'Not connected',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -923,8 +962,8 @@ class _MainScreenState extends State<MainScreen> {
                     connecting
                         ? 'Connecting…'
                         : connected
-                            ? 'TAP TO\nDISCONNECT'
-                            : 'TAP TO\nCONNECT',
+                        ? 'TAP TO\nDISCONNECT'
+                        : 'TAP TO\nCONNECT',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
@@ -969,8 +1008,9 @@ class _MainScreenState extends State<MainScreen> {
     final chipBg = isDark
         ? Colors.white.withValues(alpha: 0.08)
         : Colors.white.withValues(alpha: 0.9);
-    final chipBorder =
-        isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFBFDBFE);
+    final chipBorder = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : const Color(0xFFBFDBFE);
 
     return InkWell(
       onTap: _ipLoading ? null : _fetchConnectedIp,
@@ -992,7 +1032,10 @@ class _MainScreenState extends State<MainScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
               const SizedBox(width: 8),
-              Text('IP စစ်နေတယ်…', style: TextStyle(color: muted, fontSize: 12)),
+              Text(
+                'IP စစ်နေတယ်…',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
             ] else if (_ipInfo != null) ...[
               Text(_ipInfo!.countryFlag, style: const TextStyle(fontSize: 15)),
               const SizedBox(width: 6),
@@ -1084,8 +1127,10 @@ class _MainScreenState extends State<MainScreen> {
                 const SizedBox(width: 8),
               ],
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
@@ -1149,13 +1194,17 @@ class _MainScreenState extends State<MainScreen> {
               Row(
                 children: [
                   Icon(
-                    vipExpiry != null ? Icons.workspace_premium : Icons.cloud_done,
+                    vipExpiry != null
+                        ? Icons.workspace_premium
+                        : Icons.cloud_done,
                     color: vipExpiry != null ? Colors.amber : accent,
                     size: 20,
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    vipExpiry != null ? 'VIP / Subscription အချက်အလက်' : 'Subscription လက်ကျန်',
+                    vipExpiry != null
+                        ? 'VIP / Subscription အချက်အလက်'
+                        : 'Subscription လက်ကျန်',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -1171,8 +1220,10 @@ class _MainScreenState extends State<MainScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('ကျန်ရှိ GB',
-                              style: TextStyle(color: muted, fontSize: 11)),
+                          Text(
+                            'ကျန်ရှိ GB',
+                            style: TextStyle(color: muted, fontSize: 11),
+                          ),
                           const SizedBox(height: 2),
                           Text(
                             '${(remainingBytes < 0 ? 0.0 : remainingBytes / 1e9).toStringAsFixed(2)} GB',
@@ -1189,8 +1240,10 @@ class _MainScreenState extends State<MainScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('သက်တမ်းကုန်ရက်',
-                              style: TextStyle(color: muted, fontSize: 11)),
+                          Text(
+                            'သက်တမ်းကုန်ရက်',
+                            style: TextStyle(color: muted, fontSize: 11),
+                          ),
                           const SizedBox(height: 2),
                           Text(
                             '${expireAt.year}-${expireAt.month.toString().padLeft(2, '0')}-${expireAt.day.toString().padLeft(2, '0')}'
@@ -1237,15 +1290,20 @@ class _MainScreenState extends State<MainScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
-            Icon(Icons.data_usage,
-                size: 20, color: Theme.of(context).colorScheme.primary),
+            Icon(
+              Icons.data_usage,
+              size: 20,
+              color: Theme.of(context).colorScheme.primary,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('စုစုပေါင်း သုံးစွဲမှု',
-                      style: TextStyle(color: muted, fontSize: 11)),
+                  Text(
+                    'စုစုပေါင်း သုံးစွဲမှု',
+                    style: TextStyle(color: muted, fontSize: 11),
+                  ),
                   Text(
                     _fmtBytes(totalBytes),
                     style: const TextStyle(
@@ -1266,8 +1324,10 @@ class _MainScreenState extends State<MainScreen> {
               icon: const Icon(Icons.speed, size: 16),
               label: const Text('Speedtest'),
               style: OutlinedButton.styleFrom(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
                 visualDensity: VisualDensity.compact,
               ),
             ),
@@ -1380,10 +1440,10 @@ class _MainScreenState extends State<MainScreen> {
     final bars = ping <= 100
         ? 3
         : ping <= 200
-            ? 2
-            : ping <= 350
-                ? 1
-                : 0;
+        ? 2
+        : ping <= 350
+        ? 1
+        : 0;
     final offColor = isDark ? Colors.white24 : Colors.black12;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1504,14 +1564,18 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                   const Expanded(
                     child: Text(
                       'ဆာဗာ ရွေးချယ်ရန်',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   if (store.hasPaidAccess && VpnEngine.instance.isConnected)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.amber.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(12),
@@ -1519,9 +1583,10 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                       child: const Text(
                         'VIP တန်းချိန်းရတယ်',
                         style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.amber,
-                            fontWeight: FontWeight.bold),
+                          fontSize: 11,
+                          color: Colors.amber,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                 ],
@@ -1578,7 +1643,9 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             )
                           : const Icon(Icons.refresh, size: 18),
                       label: Text(_localRefreshing ? 'ဆွဲနေတယ်…' : 'Update'),
@@ -1665,11 +1732,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
           elevation: 0,
           child: ListTile(
             leading: const Icon(Icons.lock, color: Colors.amber),
-            title: const Text('Premium Server'),
-            subtitle: Text(
-              'သီးသန့်ဆာဗာ — ၃,၅၀၀ Ks/month',
-              style: TextStyle(color: muted, fontSize: 12),
-            ),
+            title: const Text('Upgrade To Premium For Unlimited'),
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
@@ -1679,9 +1742,10 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
               child: const Text(
                 'Locked',
                 style: TextStyle(
-                    color: Colors.amber,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold),
+                  color: Colors.amber,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
             onTap: widget.onBuyPremium,
@@ -1706,13 +1770,15 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
       if (servers.isEmpty) continue;
       children.add(_sectionHeader('🔗 ${sub.label}'));
       if (store.isOwnSubscription(sub.id)) {
-        children.add(Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 6),
-          child: Text(
-            'ကိုယ့် subscription — ကြော်ငြာ မပေါ်ဘူး',
-            style: TextStyle(color: muted, fontSize: 12),
+        children.add(
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 6),
+            child: Text(
+              'ကိုယ့် subscription — ကြော်ငြာ မပေါ်ဘူး',
+              style: TextStyle(color: muted, fontSize: 12),
+            ),
           ),
-        ));
+        );
       }
       children.add(_sectionGroups(store, sub.id, servers));
       children.add(const SizedBox(height: 8));
@@ -1746,8 +1812,10 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                     : 'Server မရှိသေးပါ',
               ),
               subtitle: _query.isEmpty
-                  ? Text('Update နှိပ်ပြီး server ဆွဲပါ',
-                      style: TextStyle(color: muted, fontSize: 12))
+                  ? Text(
+                      'Update နှိပ်ပြီး server ဆွဲပါ',
+                      style: TextStyle(color: muted, fontSize: 12),
+                    )
                   : null,
             ),
           ),
@@ -1764,7 +1832,10 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
   }
 
   Widget _sectionGroups(
-      AppStore store, String subscriptionId, List<VpnServer> servers) {
+    AppStore store,
+    String subscriptionId,
+    List<VpnServer> servers,
+  ) {
     final Map<String, List<VpnServer>> byCountry = {};
     final List<String> countryOrder = [];
     for (final s in servers) {
@@ -1784,32 +1855,75 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
     // Sort country groups: favourites first, then highest usage count, then original order.
     final orderedCodes = List<String>.of(countryOrder);
     orderedCodes.sort((a, b) {
+      final pa = _bestPing(byCountry[a]!);
+      final pb = _bestPing(byCountry[b]!);
+      if (pa != null || pb != null) {
+        if (pa == null) return 1;
+        if (pb == null) return -1;
+        if (pa != pb) return pa.compareTo(pb);
+      }
       final fa = favCodes.contains(a) ? 1 : 0;
       final fb = favCodes.contains(b) ? 1 : 0;
       if (fa != fb) return fb.compareTo(fa);
-      final ua = byCountry[a]!
-          .fold<int>(0, (sum, s) => sum + (useCounts[s.id] ?? 0));
-      final ub = byCountry[b]!
-          .fold<int>(0, (sum, s) => sum + (useCounts[s.id] ?? 0));
+      final ua = byCountry[a]!.fold<int>(
+        0,
+        (sum, s) => sum + (useCounts[s.id] ?? 0),
+      );
+      final ub = byCountry[b]!.fold<int>(
+        0,
+        (sum, s) => sum + (useCounts[s.id] ?? 0),
+      );
       if (ua != ub) return ub.compareTo(ua);
       return countryOrder.indexOf(a).compareTo(countryOrder.indexOf(b));
     });
     return Column(
       children: orderedCodes
-          .map((code) => _countryGroupCard(store, subscriptionId, code,
-              byCountry[code]!, favCodes.contains(code)))
+          .map(
+            (code) => _countryGroupCard(
+              store,
+              subscriptionId,
+              code,
+              byCountry[code]!,
+              favCodes.contains(code),
+            ),
+          )
           .toList(),
     );
   }
 
-  Widget _countryGroupCard(AppStore store, String subscriptionId,
-      String countryCode, List<VpnServer> group, bool hasFavourite) {
+  /// Fastest measured TCP ping in a country group; unmeasured groups sort last.
+  int? _bestPing(List<VpnServer> servers) {
+    final measured = servers
+        .map((s) => widget.pings[s.id])
+        .whereType<int>()
+        .toList();
+    if (measured.isEmpty) return null;
+    measured.sort();
+    return measured.first;
+  }
+
+  Widget _countryGroupCard(
+    AppStore store,
+    String subscriptionId,
+    String countryCode,
+    List<VpnServer> group,
+    bool hasFavourite,
+  ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? Colors.white70 : const Color(0xFF475569);
     final key = '$subscriptionId|$countryCode';
     // Auto-expand while searching so matching servers are immediately visible.
     final expanded = _query.isNotEmpty || _expandedGroups.contains(key);
-    final first = group.first;
+    final orderedServers = List<VpnServer>.of(group)
+      ..sort((a, b) {
+        final pa = widget.pings[a.id];
+        final pb = widget.pings[b.id];
+        if (pa == null && pb == null) return 0;
+        if (pa == null) return 1;
+        if (pb == null) return -1;
+        return pa.compareTo(pb);
+      });
+    final first = orderedServers.first;
     final connectedId = VpnEngine.instance.currentServer?.id;
     final groupHasConnected = group.any((s) => s.id == connectedId);
     return Card(
@@ -1818,8 +1932,10 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
       child: Column(
         children: [
           ListTile(
-            leading:
-                Text(first.countryFlag, style: const TextStyle(fontSize: 22)),
+            leading: Text(
+              first.countryFlag,
+              style: const TextStyle(fontSize: 22),
+            ),
             title: Text(
               first.countryName,
               style: const TextStyle(fontWeight: FontWeight.bold),
@@ -1832,8 +1948,6 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (hasFavourite)
-                  const Icon(Icons.star, color: Colors.amber, size: 18),
                 Icon(expanded ? Icons.expand_less : Icons.expand_more),
               ],
             ),
@@ -1847,7 +1961,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
               });
             },
           ),
-          if (expanded) ...group.map((s) => _serverRow(s)),
+          if (expanded) ...orderedServers.map((s) => _serverRow(s)),
         ],
       ),
     );
@@ -1860,29 +1974,40 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
     final accent = Theme.of(context).colorScheme.primary;
     final selected = store.selectedServerId == server.id;
     final connected = VpnEngine.instance.currentServer?.id == server.id;
-    final isFavourite = store.favouriteServerIds.contains(server.id);
     final ping = widget.pings[server.id];
     final bars = ping == null
         ? 0
         : ping <= 100
-            ? 3
-            : ping <= 200
-                ? 2
-                : ping <= 350
-                    ? 1
-                    : 0;
+        ? 3
+        : ping <= 200
+        ? 2
+        : ping <= 350
+        ? 1
+        : 0;
     final offColor = isDark ? Colors.white24 : Colors.black12;
+    final status = ping == null
+        ? 'Unavailable'
+        : ping <= 100
+        ? 'Fast'
+        : ping <= 200
+        ? 'Normal'
+        : ping <= 350
+        ? 'Slow'
+        : 'Unavailable';
+    final statusColor = ping == null || ping > 350
+        ? Colors.red
+        : ping <= 100
+        ? Colors.green
+        : ping <= 200
+        ? Colors.orange
+        : Colors.deepOrange;
 
     return ListTile(
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
       leading: showCountryFlag
           ? Text(server.countryFlag, style: const TextStyle(fontSize: 20))
-          : Icon(
-              _protocolIcon(server.protocol),
-              color: selected ? accent : muted,
-              size: 20,
-            ),
+          : null,
       title: Text(
         widget.serverDisplayName(server),
         style: TextStyle(
@@ -1896,7 +2021,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
         '${showCountryFlag ? '${server.countryName} • ' : ''}'
         '${server.protocol.label}'
         '${server.canConnect ? '' : ' — မကြာမီ'}'
-        '${ping != null ? ' • $ping ms' : ''}',
+        ' • $status${ping != null ? ' ($ping ms)' : ''}',
         style: TextStyle(color: muted, fontSize: 12),
       ),
       trailing: Row(
@@ -1919,47 +2044,28 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                 );
               }),
             ),
+          Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: Text(
+              status,
+              style: TextStyle(
+                color: statusColor,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
           if (connected)
             const Padding(
               padding: EdgeInsets.only(left: 6),
               child: Icon(Icons.check_circle, color: Colors.green, size: 18),
             ),
-          IconButton(
-            icon: Icon(
-              isFavourite ? Icons.star : Icons.star_border,
-              color: isFavourite ? Colors.amber : muted,
-              size: 20,
-            ),
-            onPressed: () async {
-              await widget.onToggleFavourite(server);
-              if (mounted) setState(() {});
-            },
-            tooltip: isFavourite ? 'Favourite ဖြုတ်မယ်' : 'Favourite ထားမယ်',
-          ),
         ],
       ),
       selected: selected,
       selectedTileColor: accent.withValues(alpha: 0.12),
       onTap: () => widget.onSelectServer(server),
     );
-  }
-
-  IconData _protocolIcon(VpnProtocol p) {
-    switch (p) {
-      case VpnProtocol.vless:
-        return Icons.flash_on;
-      case VpnProtocol.vmess:
-        return Icons.bolt;
-      case VpnProtocol.trojan:
-        return Icons.shield;
-      case VpnProtocol.shadowsocks:
-        return Icons.visibility_off;
-      case VpnProtocol.openvpn:
-        return Icons.vpn_key;
-      case VpnProtocol.dnstt:
-      case VpnProtocol.slowdns:
-        return Icons.dns;
-    }
   }
 }
 
@@ -1972,8 +2078,10 @@ class _SpeedtestDialog extends StatefulWidget {
 }
 
 class _SpeedtestDialogState extends State<_SpeedtestDialog> {
-  SpeedtestProgress _state =
-      const SpeedtestProgress(stage: 'idle', progress: 0);
+  SpeedtestProgress _state = const SpeedtestProgress(
+    stage: 'idle',
+    progress: 0,
+  );
   bool _running = false;
   bool _cancelled = false;
 
@@ -2013,13 +2121,13 @@ class _SpeedtestDialogState extends State<_SpeedtestDialog> {
   }
 
   String _stageLabel(String stage) => switch (stage) {
-        'ping' => 'Ping စစ်နေတယ်…',
-        'download' => 'Download မြန်နှုန်း စစ်နေတယ်…',
-        'upload' => 'Upload မြန်နှုန်း စစ်နေတယ်…',
-        'done' => 'စစ်ဆေးပြီးပါပြီ',
-        'error' => _state.error ?? 'စစ်မရပါ',
-        _ => 'အသင့်ဖြစ်ပြီ',
-      };
+    'ping' => 'Ping စစ်နေတယ်…',
+    'download' => 'Download မြန်နှုန်း စစ်နေတယ်…',
+    'upload' => 'Upload မြန်နှုန်း စစ်နေတယ်…',
+    'done' => 'စစ်ဆေးပြီးပါပြီ',
+    'error' => _state.error ?? 'စစ်မရပါ',
+    _ => 'အသင့်ဖြစ်ပြီ',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -2050,7 +2158,9 @@ class _SpeedtestDialogState extends State<_SpeedtestDialog> {
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
-              value: _running ? _state.progress.clamp(0.05, 1.0) : (_state.stage == 'done' ? 1.0 : 0.0),
+              value: _running
+                  ? _state.progress.clamp(0.05, 1.0)
+                  : (_state.stage == 'done' ? 1.0 : 0.0),
               minHeight: 7,
               backgroundColor: accent.withValues(alpha: 0.16),
               valueColor: AlwaysStoppedAnimation<Color>(accent),
@@ -2084,10 +2194,7 @@ class _SpeedtestDialogState extends State<_SpeedtestDialog> {
       ),
       actions: [
         if (!_running)
-          TextButton(
-            onPressed: _startTest,
-            child: const Text('ပြန်စစ်မယ်'),
-          ),
+          TextButton(onPressed: _startTest, child: const Text('ပြန်စစ်မယ်')),
         ElevatedButton(
           onPressed: () {
             _cancelled = true;
@@ -2127,7 +2234,7 @@ class _AddTimeDialog extends StatefulWidget {
 }
 
 class _AddTimeDialogState extends State<_AddTimeDialog> {
-  static const _watchSeconds = 5;
+  static const _watchSeconds = 10;
   int _remaining = _watchSeconds;
   Timer? _timer;
   bool _busy = false;
@@ -2172,18 +2279,21 @@ class _AddTimeDialogState extends State<_AddTimeDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           const Text(
-            'Please extend your time before connecting the VPN. Watch for about 5 seconds to get 9 hours.',
+            'VPN မချိတ်ခင် အချိန်တိုးဖို့ ကြော်ငြာ ကြည့်ပေးပါ',
             style: TextStyle(fontSize: 14),
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Icon(Icons.open_in_browser,
-                  size: 16, color: Theme.of(context).colorScheme.secondary),
+              Icon(
+                Icons.open_in_browser,
+                size: 16,
+                color: Theme.of(context).colorScheme.secondary,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'ကြော်ငြာ browser မှာ ပွင့်သွားပြီ — ၅ စက္ကန့် စောင့်ပါ',
+                  'ကြော်ငြာကို ၁၀ စက္ကန့် ပြည့်အောင် ကြည့်ပါ — မပြည့်ခင် ပိတ်ရင် အချိန်တိုးမရပါ',
                   style: TextStyle(color: muted, fontSize: 13),
                   softWrap: true,
                 ),
@@ -2222,8 +2332,8 @@ class _AddTimeDialogState extends State<_AddTimeDialog> {
             _busy
                 ? 'ထည့်နေတယ်…'
                 : watchDone
-                    ? 'Watch & Get 9 Hours'
-                    : 'Watch & Get 9 Hours ($_remaining)',
+                ? '၉ နာရီ ထည့်မယ်'
+                : '၁၀ စက္ကန့် စောင့်ပါ ($_remaining)',
           ),
         ),
       ],
@@ -2294,12 +2404,16 @@ class _TrafficPanelState extends State<_TrafficPanel> {
           children: [
             Text('ဒီတစ်ခါ: ', style: TextStyle(color: muted, fontSize: 12)),
             const Icon(Icons.arrow_upward, size: 14, color: Colors.green),
-            Text(' ${_fmtBytes(_latest.upTotal)}',
-                style: const TextStyle(fontSize: 12)),
+            Text(
+              ' ${_fmtBytes(_latest.upTotal)}',
+              style: const TextStyle(fontSize: 12),
+            ),
             const SizedBox(width: 12),
             const Icon(Icons.arrow_downward, size: 14, color: Colors.cyan),
-            Text(' ${_fmtBytes(_latest.downTotal)}',
-                style: const TextStyle(fontSize: 12)),
+            Text(
+              ' ${_fmtBytes(_latest.downTotal)}',
+              style: const TextStyle(fontSize: 12),
+            ),
           ],
         ),
       ],
@@ -2345,14 +2459,22 @@ class _SpeedWavePainter extends CustomPainter {
     final basePaint = Paint()
       ..color = baselineColor
       ..strokeWidth = 1;
-    canvas.drawLine(Offset(0, size.height - 1),
-        Offset(size.width, size.height - 1), basePaint);
+    canvas.drawLine(
+      Offset(0, size.height - 1),
+      Offset(size.width, size.height - 1),
+      basePaint,
+    );
     _drawLine(canvas, size, down, maxV, const Color(0xFF0EA5E9));
     _drawLine(canvas, size, up, maxV, const Color(0xFF10B981));
   }
 
-  void _drawLine(Canvas canvas, Size size, List<double> values, double maxV,
-      Color color) {
+  void _drawLine(
+    Canvas canvas,
+    Size size,
+    List<double> values,
+    double maxV,
+    Color color,
+  ) {
     if (values.length < 2) return;
     final paint = Paint()
       ..color = color

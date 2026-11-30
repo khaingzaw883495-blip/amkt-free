@@ -23,6 +23,9 @@ class AdConfig {
   final String? bannerImageUrl;
   final String? bannerImageTitle;
   final String? bannerImageLink;
+  final String? popupImageUrl;
+  final String? popupImageTitle;
+  final String? popupImageLink;
 
   /// True when these values came from the remote ads.json file.
   final bool isRemote;
@@ -34,6 +37,9 @@ class AdConfig {
     this.bannerImageUrl,
     this.bannerImageTitle,
     this.bannerImageLink,
+    this.popupImageUrl,
+    this.popupImageTitle,
+    this.popupImageLink,
     this.isRemote = false,
   });
 
@@ -44,30 +50,36 @@ class AdConfig {
   );
 
   Map<String, dynamic> toJson() => {
-        'ad_link': adLink,
-        'banner_key': bannerKey,
-        'banner_script_url': bannerScriptUrl,
-        'banner_image_url': bannerImageUrl,
-        'banner_image_title': bannerImageTitle,
-        'banner_image_link': bannerImageLink,
-      };
+    'ad_link': adLink,
+    'banner_key': bannerKey,
+    'banner_script_url': bannerScriptUrl,
+    'banner_image_url': bannerImageUrl,
+    'banner_image_title': bannerImageTitle,
+    'banner_image_link': bannerImageLink,
+    'popup_image_url': popupImageUrl,
+    'popup_image_title': popupImageTitle,
+    'popup_image_link': popupImageLink,
+  };
 
   factory AdConfig.fromJson(Map<String, dynamic> j) => AdConfig(
-        adLink: (j['ad_link'] as String?)?.trim().isNotEmpty == true
-            ? (j['ad_link'] as String).trim()
-            : AmktConfig.adLinkUrl,
-        bannerKey: (j['banner_key'] as String?)?.trim().isNotEmpty == true
-            ? (j['banner_key'] as String).trim()
-            : AmktConfig.adBannerKey,
-        bannerScriptUrl:
-            (j['banner_script_url'] as String?)?.trim().isNotEmpty == true
-                ? (j['banner_script_url'] as String).trim()
-                : AmktConfig.adBannerScriptUrl,
-        bannerImageUrl: _optStr(j['banner_image_url']),
-        bannerImageTitle: _optStr(j['banner_image_title']),
-        bannerImageLink: _optStr(j['banner_image_link']),
-        isRemote: true,
-      );
+    adLink: (j['ad_link'] as String?)?.trim().isNotEmpty == true
+        ? (j['ad_link'] as String).trim()
+        : AmktConfig.adLinkUrl,
+    bannerKey: (j['banner_key'] as String?)?.trim().isNotEmpty == true
+        ? (j['banner_key'] as String).trim()
+        : AmktConfig.adBannerKey,
+    bannerScriptUrl:
+        (j['banner_script_url'] as String?)?.trim().isNotEmpty == true
+        ? (j['banner_script_url'] as String).trim()
+        : AmktConfig.adBannerScriptUrl,
+    bannerImageUrl: _optStr(j['banner_image_url']),
+    bannerImageTitle: _optStr(j['banner_image_title']),
+    bannerImageLink: _optStr(j['banner_image_link']),
+    popupImageUrl: _optStr(j['popup_image_url']),
+    popupImageTitle: _optStr(j['popup_image_title']),
+    popupImageLink: _optStr(j['popup_image_link']),
+    isRemote: true,
+  );
 
   static String? _optStr(Object? v) {
     final s = (v as String?)?.trim();
@@ -78,11 +90,11 @@ class AdConfig {
   /// URL the banner HTML is loaded with (loadDataWithBaseURL semantics).
   /// The invoke.js script only renders when it runs with its own network
   /// as the base URL.
-  String get bannerBaseUrl =>
-      Uri.tryParse(bannerScriptUrl)?.origin ?? '';
+  String get bannerBaseUrl => Uri.tryParse(bannerScriptUrl)?.origin ?? '';
 
   /// 320x50 banner ad HTML rendered in a WebView on the connect screen.
-  String get bannerHtml => '''
+  String get bannerHtml =>
+      '''
 <!DOCTYPE html>
 <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:0;padding:0;background:transparent;display:flex;justify-content:center;}</style>
@@ -138,12 +150,15 @@ class AdConfigService {
   static Future<void> refresh() async {
     try {
       final res = await http
-          .get(Uri.parse(AmktConfig.adsJsonUrl),
-              headers: {'User-Agent': 'AmktVPN/1.0'})
+          .get(
+            Uri.parse(AmktConfig.adsJsonUrl),
+            headers: {'User-Agent': 'AmktVPN/1.0'},
+          )
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) {
-        final cfg =
-            AdConfig.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+        final cfg = AdConfig.fromJson(
+          jsonDecode(res.body) as Map<String, dynamic>,
+        );
         current = cfg;
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_kCache, jsonEncode(cfg.toJson()));

@@ -18,6 +18,14 @@ class AmktConfig {
   static const String freeServersSheetCsvUrl =
       'https://docs.google.com/spreadsheets/d/12l-wE0Oc82ryh8eWmQOLXPLypEQV4ckpdzvM-fLcUMw/export?format=csv&gid=0';
 
+  /// App-facing free-key API. The private Sheet is never read by the app.
+  static const String freeServersN8nUrl =
+      'https://n8n.marratethu.web.id/webhook/amkt-free-keys';
+
+  /// Live premium price configuration.
+  static const String pricesJsonUrl =
+      'https://raw.githubusercontent.com/khaingzaw883495-blip/amkt-free/main/prices.json';
+
   /// Contact / support.
   static const String telegramUrl = 'https://t.me/amktvpn';
 
@@ -29,6 +37,10 @@ class AmktConfig {
   static const String adBannerKey = 'fe46d0afda2f021f7659b690e452eff4';
   static const String adBannerScriptUrl =
       'https://bellnewyork.org/22/fe46d0afda2f021f7659b690e452eff4';
+  static const String largeAdScriptUrl =
+      'https://bellnewyork.org/21/801833bb4de1b6cdf57eacddc6b38419';
+  static const String largeAdContainerId =
+      'container-801833bb4de1b6cdf57eacddc6b38419';
   static const int freeConnectDelaySeconds = 7;
 
   /// Remote ad config (fetched on app start, cached locally).
@@ -55,8 +67,8 @@ class AmktConfig {
   };
 
   /// This build's own version (must match pubspec.yaml).
-  static const String currentVersion = '1.1.0';
-  static const int currentVersionCode = 12;
+  static const String currentVersion = '1.1.1';
+  static const int currentVersionCode = 13;
 
   /// In-app update check: version.json in the same GitHub repo.
   static const String updateJsonUrl =

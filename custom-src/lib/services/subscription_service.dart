@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
@@ -47,7 +49,8 @@ class SubscriptionUserInfo {
     final e = expireAt;
     if (e != null) {
       parts.add(
-          'ကုန်ဆုံးရက်: ${e.year}-${e.month.toString().padLeft(2, '0')}-${e.day.toString().padLeft(2, '0')}');
+        'ကုန်ဆုံးရက်: ${e.year}-${e.month.toString().padLeft(2, '0')}-${e.day.toString().padLeft(2, '0')}',
+      );
     }
     return parts.join(' • ');
   }
@@ -83,11 +86,11 @@ class SubscriptionUserInfo {
   }
 
   Map<String, dynamic> toJson() => {
-        'upload': upload,
-        'download': download,
-        'total': total,
-        'expire': expire,
-      };
+    'upload': upload,
+    'download': download,
+    'total': total,
+    'expire': expire,
+  };
 
   factory SubscriptionUserInfo.fromJson(Map<String, dynamic> j) =>
       SubscriptionUserInfo(
@@ -116,22 +119,44 @@ class SubscriptionService {
   /// which itself imports this service).
   static const _freeSubId = 'free';
 
-  /// v1.0.7 — FREE servers, read DIRECTLY from the "AMKT Free Servers"
-  /// Google Sheet (published as CSV, see [AmktConfig.freeServersSheetCsvUrl]).
-  /// Tries the Sheet first; when the Sheet cannot be read (or yields no
-  /// servers), falls back to the GitHub amkt-free.txt file, so the free
-  /// list never goes empty because of one failed fetch. Never throws —
-  /// a total failure returns an empty list (the caller keeps the cache).
+  /// Fetches free keys from the n8n API. It retries once, then falls back to
+  /// the public GitHub list. The Sheet is intentionally not app-facing.
   static Future<List<VpnServer>> fetchFreeServers() async {
-    try {
-      final fromSheet = await fetchFreeServersFromSheet();
-      if (fromSheet.isNotEmpty) return fromSheet;
-    } catch (_) {
-      // fall through to the GitHub fallback
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final response = await http
+            .get(
+              Uri.parse(AmktConfig.freeServersN8nUrl),
+              headers: const {'User-Agent': 'AmktVPN/1.1'},
+            )
+            .timeout(_timeout);
+        if (response.statusCode == 200) {
+          final body = jsonDecode(response.body);
+          final raw = body is Map ? body['servers'] : null;
+          if (raw is List) {
+            final links = raw
+                .map((e) => e.toString().trim())
+                .where((e) => e.isNotEmpty)
+                .join('\n');
+            final servers = VpnServer.parseSubscriptionBody(
+              links,
+              subscriptionId: _freeSubId,
+            );
+            if (servers.isNotEmpty) return servers;
+          }
+        }
+      } catch (_) {
+        // Retry once, then use the stable fallback below.
+      }
+      if (attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
     }
     try {
-      return await fetchServers(AmktConfig.defaultFreeSubscriptionUrl,
-          subscriptionId: _freeSubId);
+      return await fetchServers(
+        AmktConfig.defaultFreeSubscriptionUrl,
+        subscriptionId: _freeSubId,
+      );
     } catch (_) {
       return const [];
     }
@@ -145,16 +170,20 @@ class SubscriptionService {
   /// fetch fails or no links are found.
   static Future<List<VpnServer>> fetchFreeServersFromSheet() async {
     final res = await http
-        .get(Uri.parse(AmktConfig.freeServersSheetCsvUrl),
-            headers: {'User-Agent': 'AmktVPN/1.0'})
+        .get(
+          Uri.parse(AmktConfig.freeServersSheetCsvUrl),
+          headers: {'User-Agent': 'AmktVPN/1.0'},
+        )
         .timeout(_timeout);
     if (res.statusCode != 200) {
       throw Exception('Sheet error: HTTP ${res.statusCode}');
     }
     final links = _extractLinkColumn(res.body);
     if (links.isEmpty) throw const FormatException('Sheet has no links');
-    return VpnServer.parseSubscriptionBody(links.join('\n'),
-        subscriptionId: _freeSubId);
+    return VpnServer.parseSubscriptionBody(
+      links.join('\n'),
+      subscriptionId: _freeSubId,
+    );
   }
 
   /// Extracts the Link column from a Sheet CSV export. Handles quoted
@@ -230,8 +259,10 @@ class SubscriptionService {
   }
 
   /// Returns the servers found at [url], or throws with a short message.
-  static Future<List<VpnServer>> fetchServers(String url,
-      {required String subscriptionId}) async {
+  static Future<List<VpnServer>> fetchServers(
+    String url, {
+    required String subscriptionId,
+  }) async {
     final fetch = await fetchWithInfo(url, subscriptionId: subscriptionId);
     return fetch.servers;
   }
@@ -239,8 +270,10 @@ class SubscriptionService {
   /// Same as [fetchServers], but also captures the Marzban
   /// `subscription-userinfo` response header when the server sends it.
   /// [userinfo] is null when the server reports no usage info.
-  static Future<SubscriptionFetch> fetchWithInfo(String url,
-      {required String subscriptionId}) async {
+  static Future<SubscriptionFetch> fetchWithInfo(
+    String url, {
+    required String subscriptionId,
+  }) async {
     final uri = Uri.tryParse(url.trim());
     if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
       throw const FormatException('URL မမှန်ပါ (http/https ဖြစ်ရမယ်)');
@@ -251,10 +284,13 @@ class SubscriptionService {
     if (res.statusCode != 200) {
       throw Exception('Server error: HTTP ${res.statusCode}');
     }
-    final servers = VpnServer.parseSubscriptionBody(res.body,
-        subscriptionId: subscriptionId);
+    final servers = VpnServer.parseSubscriptionBody(
+      res.body,
+      subscriptionId: subscriptionId,
+    );
     final info = SubscriptionUserInfo.fromHeader(
-        res.headers['subscription-userinfo']);
+      res.headers['subscription-userinfo'],
+    );
     return SubscriptionFetch(
       servers: servers,
       userinfo: info.hasAny ? info : null,

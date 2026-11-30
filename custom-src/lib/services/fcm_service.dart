@@ -18,7 +18,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 /// Firebase Cloud Messaging (FCM) push notification service (v1.0.10).
 ///
-/// Subscribes every device to the `all` topic so announcements can be sent
+/// Subscribes every device to the `amkt_all` topic so announcements can be sent
 /// directly from the Firebase Console (`amkt-vpn` project) to all users.
 /// Foreground messages are displayed via [NotificationService.showPushNotification].
 /// Best-effort: NEVER throws so startup can never be blocked.
@@ -35,7 +35,8 @@ class FcmService {
       final messaging = FirebaseMessaging.instance;
 
       // Best-effort topic subscriptions for Firebase Console campaigns.
-      unawaited(messaging.subscribeToTopic('all').catchError((_) {}));
+      unawaited(messaging.subscribeToTopic('amkt_all').catchError((_) {}));
+      unawaited(messaging.unsubscribeFromTopic('all').catchError((_) {}));
       if (isPaid) {
         unawaited(messaging.subscribeToTopic('vip').catchError((_) {}));
         unawaited(messaging.unsubscribeFromTopic('free').catchError((_) {}));
@@ -47,10 +48,12 @@ class FcmService {
       // Show foreground notifications when the app is open.
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         final notif = message.notification;
-        final title = notif?.title?.trim() ??
+        final title =
+            notif?.title?.trim() ??
             (message.data['title'] as String?)?.trim() ??
             '';
-        final body = notif?.body?.trim() ??
+        final body =
+            notif?.body?.trim() ??
             (message.data['body'] as String?)?.trim() ??
             '';
         // Guard against empty dismissal broadcasts.

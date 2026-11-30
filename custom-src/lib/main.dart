@@ -6,10 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tzlocal;
 
-import 'services/ad_config.dart';
 import 'services/app_store.dart';
 import 'services/fcm_service.dart';
 import 'services/notifications.dart';
+import 'services/price_service.dart';
 import 'services/redeem_code.dart';
 import 'services/theme_mode.dart';
 import 'services/vpn_engine.dart';
@@ -31,10 +31,10 @@ Future<void> main() async {
   await NotificationService.init();
   // v1.0.10: Firebase Cloud Messaging push notifications (best-effort).
   unawaited(FcmService.init(isPaid: store.hasPaidAccess));
-  unawaited(VpnEngine.instance
-      .init(killSwitch: store.killSwitch)
-      .catchError((_) {}));
-  unawaited(AdConfigService.refresh());
+  unawaited(
+    VpnEngine.instance.init(killSwitch: store.killSwitch).catchError((_) {}),
+  );
+  unawaited(PriceService.refresh());
   unawaited(NoAdsCodeService.revalidateStoredCode(store).catchError((_) {}));
   runApp(const AmktVpnApp());
   if (!store.notifPermissionAsked) {
@@ -70,15 +70,16 @@ class AmktVpnApp extends StatelessWidget {
   static final ThemeData _lightTheme = ThemeData(
     brightness: Brightness.light,
     useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF1D8FE1),
-      brightness: Brightness.light,
-    ).copyWith(
-      primary: const Color(0xFF1D8FE1),
-      secondary: const Color(0xFF0EA5E9),
-      surface: const Color(0xFFFFFFFF),
-      onSurface: const Color(0xFF0F172A),
-    ),
+    colorScheme:
+        ColorScheme.fromSeed(
+          seedColor: const Color(0xFF1D8FE1),
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: const Color(0xFF1D8FE1),
+          secondary: const Color(0xFF0EA5E9),
+          surface: const Color(0xFFFFFFFF),
+          onSurface: const Color(0xFF0F172A),
+        ),
     scaffoldBackgroundColor: const Color(0xFFEAF4FF),
     cardColor: const Color(0xFFFFFFFF),
     cardTheme: CardThemeData(
@@ -121,9 +122,7 @@ class AmktVpnApp extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: const Color(0xFF1D8FE1),
         foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       ),
     ),
@@ -131,9 +130,7 @@ class AmktVpnApp extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         foregroundColor: const Color(0xFF0369A1),
         side: const BorderSide(color: Color(0xFF93C5FD)),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
       ),
     ),
@@ -142,13 +139,14 @@ class AmktVpnApp extends StatelessWidget {
   static final ThemeData _darkTheme = ThemeData(
     brightness: Brightness.dark,
     useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF7C3AED),
-      brightness: Brightness.dark,
-    ).copyWith(
-      primary: const Color(0xFF8B5CF6),
-      secondary: const Color(0xFF22D3EE),
-    ),
+    colorScheme:
+        ColorScheme.fromSeed(
+          seedColor: const Color(0xFF7C3AED),
+          brightness: Brightness.dark,
+        ).copyWith(
+          primary: const Color(0xFF8B5CF6),
+          secondary: const Color(0xFF22D3EE),
+        ),
     scaffoldBackgroundColor: const Color(0xFF120E2B),
     cardColor: const Color(0xFF1E1A3A),
     appBarTheme: const AppBarTheme(
@@ -182,9 +180,7 @@ class AmktVpnApp extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: const Color(0xFF7C3AED),
         foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       ),
     ),

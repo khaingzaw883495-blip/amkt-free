@@ -42,18 +42,17 @@ class _AdBannerState extends State<AdBanner> {
   void initState() {
     super.initState();
     final cfg = AdConfigService.current;
-    if (cfg.bannerScriptUrl.trim().isEmpty ||
-        cfg.bannerKey.trim().isEmpty) {
+    if (cfg.bannerScriptUrl.trim().isEmpty || cfg.bannerKey.trim().isEmpty) {
       // No script configured — straight to the image fallback.
       _scriptFailed = true;
       return;
     }
-    final baseUrl =
-        cfg.bannerBaseUrl.isEmpty ? null : cfg.bannerBaseUrl;
+    final baseUrl = cfg.bannerBaseUrl.isEmpty ? null : cfg.bannerBaseUrl;
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(
-          'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36')
+        'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      )
       ..setBackgroundColor(Colors.transparent)
       ..setNavigationDelegate(
         NavigationDelegate(
@@ -109,8 +108,8 @@ class _AdBannerState extends State<AdBanner> {
     final link = cfg.bannerImageLink ?? cfg.adLink;
     final title = cfg.bannerImageTitle;
     return InkWell(
-      onTap: () => launchUrl(Uri.parse(link),
-          mode: LaunchMode.externalApplication),
+      onTap: () =>
+          launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication),
       child: Container(
         width: 320,
         height: 50,
@@ -131,12 +130,15 @@ class _AdBannerState extends State<AdBanner> {
               Align(
                 alignment: Alignment.bottomLeft,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   color: Colors.black54,
-                  child: Text(title,
-                      style: const TextStyle(
-                          fontSize: 11, color: Colors.white)),
+                  child: Text(
+                    title,
+                    style: const TextStyle(fontSize: 11, color: Colors.white),
+                  ),
                 ),
               ),
           ],
@@ -144,6 +146,45 @@ class _AdBannerState extends State<AdBanner> {
       ),
     );
   }
+}
+
+/// Medium Adsterra placement shown below the server picker on free users.
+class LargeAdsterraBanner extends StatefulWidget {
+  const LargeAdsterraBanner({super.key});
+
+  @override
+  State<LargeAdsterraBanner> createState() => _LargeAdsterraBannerState();
+}
+
+class _LargeAdsterraBannerState extends State<LargeAdsterraBanner> {
+  late final WebViewController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(
+        'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      )
+      ..setBackgroundColor(Colors.transparent)
+      ..loadHtmlString(
+        '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;overflow:hidden;background:transparent;text-align:center"><script async fetchpriority="high" data-cfasync="false" src="${AmktConfig.largeAdScriptUrl}"></script><div id="${AmktConfig.largeAdContainerId}"></div></body></html>',
+        baseUrl: 'https://bellnewyork.org/21/',
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 300,
+    height: 250,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: Colors.white10,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: WebViewWidget(controller: _controller),
+  );
 }
 
 /// The AMKT channel's OWN ad banner (v1.0.7) — the dedicated second
@@ -195,8 +236,8 @@ class _OwnAdBannerState extends State<OwnAdBanner> {
     final imageUrl = cfg.bannerImageUrl;
     final link = cfg.bannerImageLink ?? AmktConfig.telegramUrl;
     return InkWell(
-      onTap: () => launchUrl(Uri.parse(link),
-          mode: LaunchMode.externalApplication),
+      onTap: () =>
+          launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication),
       child: Container(
         width: 320,
         height: 50,
@@ -204,7 +245,8 @@ class _OwnAdBannerState extends State<OwnAdBanner> {
           color: const Color(0xFF1E1A3A),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-              color: const Color(0xFF8B5CF6).withValues(alpha: 0.5)),
+            color: const Color(0xFF8B5CF6).withValues(alpha: 0.5),
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
@@ -250,7 +292,10 @@ class _OwnAdBannerState extends State<OwnAdBanner> {
           const Text(
             'AMKT VPN',
             style: TextStyle(
-                fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+              color: Colors.white,
+            ),
           ),
           const SizedBox(width: 10),
           const Text(

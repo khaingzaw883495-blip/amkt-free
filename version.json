@@ -1,10 +1,6 @@
 {
-  "version": "1.0.10",
-  "version_code": 11,
-  "apk_url": "https://github.com/khaingzaw883495-blip/amkt-free/releases/download/v1.0.8/AmktVPN-custom-release-1.0.8.apk",
-  "notes": "Update paused temporarily - v1.1.0 release build pending."
+  "version": "1.1.1",
+  "version_code": 13,
+  "apk_url": "https://github.com/khaingzaw883495-blip/amkt-free/releases/download/v1.1.1/app-release.apk",
+  "notes": "AMKT VPN v1.1.1\n• Free key တွေ app ဖွင့်တိုင်း အလိုအလျောက် update ဖြစ်မယ်\n• Server ping အနည်းဆုံးတွေ အပေါ်ဆုံးကို အလိုအလျောက် စီမယ်\n• App update ကို Settings ထဲက “အပ်ဒိတ် စစ်မယ်” နှိပ်မှသာ စစ်မယ်"
 }
-
-
-
-

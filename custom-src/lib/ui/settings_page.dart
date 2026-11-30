@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
-import '../models/vpn_server.dart';
 import '../services/app_store.dart';
 import '../services/buyer_servers.dart';
 import '../services/fcm_service.dart';
 import '../services/redeem_code.dart';
-import '../services/subscription_service.dart';
 import '../services/theme_mode.dart';
 import '../services/vpn_engine.dart';
+import '../services/price_service.dart';
 import 'battery_guide_page.dart';
 import 'history_page.dart';
 import 'hotspot_page.dart';
@@ -22,12 +21,14 @@ class SettingsTab extends StatefulWidget {
   final AppStore store;
   final VoidCallback? onNoAdsChanged;
   final VoidCallback? onDataUsageReset;
+  final Future<void> Function()? onCheckForUpdate;
 
   const SettingsTab({
     super.key,
     required this.store,
     this.onNoAdsChanged,
     this.onDataUsageReset,
+    this.onCheckForUpdate,
   });
 
   @override
@@ -40,82 +41,15 @@ class _SettingsTabState extends State<SettingsTab> {
   final _codeCtrl = TextEditingController();
   bool _codeBusy = false;
 
-  final _keyCtrl = TextEditingController();
-  bool _keyBusy = false;
-  final _subCtrl = TextEditingController();
-  bool _subBusy = false;
-
   @override
   void dispose() {
     _codeCtrl.dispose();
-    _keyCtrl.dispose();
-    _subCtrl.dispose();
     super.dispose();
   }
 
   void _snack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-  }
-
-  Future<void> _addKey() async {
-    final link = _keyCtrl.text.trim();
-    if (link.isEmpty || _keyBusy) return;
-    setState(() => _keyBusy = true);
-    try {
-      final server = VpnServer.parseShareLink(link,
-          subscriptionId: AppStore.manualSubId);
-      if (server == null) throw const FormatException('not a share link');
-      await _store.addManualServer(server);
-      _keyCtrl.clear();
-      if (mounted) {
-        setState(() {});
-        _snack('Key ထည့်ပြီးပြီ — VPN စာမျက်နှာက ဆာဗာရွေးတဲ့နေရာမှာ ကြည့်ပါ');
-      }
-    } catch (e) {
-      if (mounted) {
-        _snack('Key မှားနေပါတယ် — vless/vmess/trojan/ss link ထည့်ပါ');
-      }
-    } finally {
-      if (mounted) setState(() => _keyBusy = false);
-    }
-  }
-
-  Future<void> _addSubscription() async {
-    final url = _subCtrl.text.trim();
-    if (url.isEmpty || _subBusy) return;
-    final uri = Uri.tryParse(url);
-    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
-      _snack('Subscription link မှားနေပါတယ် — http(s) link ထည့်ပါ');
-      return;
-    }
-    setState(() => _subBusy = true);
-    try {
-      final id =
-          'sub-${DateTime.now().millisecondsSinceEpoch}-${url.hashCode.abs()}';
-      final fetch =
-          await SubscriptionService.fetchWithInfo(url, subscriptionId: id);
-      if (fetch.servers.isEmpty) {
-        if (mounted) _snack('Server မတွေ့ပါ — link မှန်မမှန် စစ်ပါ');
-        return;
-      }
-      final isPaid = AppStore.isOwnSubscriptionUrl(url);
-      await _store.saveServers(id, fetch.servers);
-      await _store.saveUserInfo(id, fetch.userinfo);
-      await _store.addSubscription(url, isPaid: isPaid, id: id);
-      _subCtrl.clear();
-      if (mounted) {
-        widget.onNoAdsChanged?.call();
-        setState(() {});
-        _snack(isPaid
-            ? 'ကိုယ့် subscription ထည့်ပြီးပြီ — ကြော်ငြာ မပေါ်တော့ဘူး'
-            : 'Subscription ထည့်ပြီးပြီ — ${fetch.servers.length} servers (free tier, ကြော်ငြာ ပေါ်မယ်)');
-      }
-    } catch (e) {
-      if (mounted) _snack('Subscription ဆွဲမရပါ — link / အင်တာနက် စစ်ပါ');
-    } finally {
-      if (mounted) setState(() => _subBusy = false);
-    }
   }
 
   Future<void> _setTheme(String mode) async {
@@ -159,7 +93,9 @@ class _SettingsTabState extends State<SettingsTab> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('ဒေတာ သုံးစွဲမှု Reset လုပ်မလား?'),
-        content: const Text('စုစုပေါင်း ဒေတာသုံးစွဲမှု မှတ်တမ်းကို 0 ပြန်ချပါမယ်။'),
+        content: const Text(
+          'စုစုပေါင်း ဒေတာသုံးစွဲမှု မှတ်တမ်းကို 0 ပြန်ချပါမယ်။',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -188,15 +124,24 @@ class _SettingsTabState extends State<SettingsTab> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? Colors.white70 : const Color(0xFF475569);
     final faint = isDark ? Colors.white54 : const Color(0xFF64748B);
-    final linkColor =
-        isDark ? const Color(0xFF22D3EE) : const Color(0xFF0284C7);
+    final linkColor = isDark
+        ? const Color(0xFF22D3EE)
+        : const Color(0xFF0284C7);
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Settings',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22)),
+        const Text(
+          'Settings',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
+        ),
         const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: widget.onCheckForUpdate,
+          icon: const Icon(Icons.system_update),
+          label: const Text('အပ်ဒိတ် စစ်မယ်'),
+        ),
+        const SizedBox(height: 12),
         Text(
           'Telegram bot ကနေ ဝယ်ထားတဲ့ ကုတ် (AMKT-XXXX-XXXX) ထည့်ပါ — ကြော်ငြာ မပေါ်တော့ဘူး၊ ၇ စက္ကန့်လည်း စောင့်စရာ မလိုတော့ဘူး။ ကုတ်က ဖုန်းတစ်လုံးထဲနဲ့ဘဲ အသုံးပြုလို့ရပါတယ်။',
           style: TextStyle(color: muted),
@@ -208,10 +153,6 @@ class _SettingsTabState extends State<SettingsTab> {
             child: ListTile(
               leading: const Icon(Icons.check_circle, color: Colors.green),
               title: Text('သက်တမ်း: ${_fmtDate(store.noAdsExpiresAt)}'),
-              trailing: TextButton(
-                onPressed: _renewCode,
-                child: const Text('သက်တမ်းတိုးတာ'),
-              ),
             ),
           ),
         ] else ...[
@@ -239,15 +180,12 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ],
         const SizedBox(height: 8),
-        Text(
-          'သားလေးအတွက် မုန့်ဖိုး — တစ်လ ၃,၅၀၀ ကျပ်',
-          style: TextStyle(color: muted),
+        ValueListenableBuilder<String>(
+          valueListenable: PriceService.display,
+          builder: (context, price, _) =>
+              Text('VIP Fast Server — $price', style: TextStyle(color: muted)),
         ),
         const SizedBox(height: 4),
-        Text(
-          'VIP Server',
-          style: TextStyle(color: muted, fontSize: 12),
-        ),
         const SizedBox(height: 4),
         Wrap(
           children: [
@@ -270,8 +208,10 @@ class _SettingsTabState extends State<SettingsTab> {
         ),
         const SizedBox(height: 24),
         // ---- Tools & Records (v1.0.10) ----
-        const Text('အသုံးဝင် ကိရိယာများ',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        const Text(
+          'အသုံးဝင် ကိရိယာများ',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
         const SizedBox(height: 6),
         Card(
           elevation: 0,
@@ -316,7 +256,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 onTap: () async {
                   await Navigator.of(context).push(
                     MaterialPageRoute(
-                        builder: (_) => HistoryPage(store: store)),
+                      builder: (_) => HistoryPage(store: store),
+                    ),
                   );
                   if (mounted) setState(() {});
                 },
@@ -332,8 +273,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (_) => const BatteryGuidePage()),
+                    MaterialPageRoute(builder: (_) => const BatteryGuidePage()),
                   );
                 },
               ),
@@ -341,48 +281,11 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 24),
-        // ---- manual V2Ray key entry ----
-        const Text('vless vmess trojan ss link ထည့်ရန်',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _keyCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Key link',
-            hintText: 'vless://…',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 8),
-        ElevatedButton(
-          onPressed: _keyBusy ? null : _addKey,
-          child: Text(_keyBusy ? 'ထည့်နေတယ်…' : 'Key ထည့်မည်'),
-        ),
-        ..._manualServerTiles(store, muted),
-        const SizedBox(height: 24),
-        // ---- subscription link import ----
-        const Text('Subscription link ထည့်ရန်',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _subCtrl,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(
-            labelText: 'Subscription link',
-            hintText: 'https://…',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 8),
-        ElevatedButton(
-          onPressed: _subBusy ? null : _addSubscription,
-          child: Text(_subBusy ? 'ဆွဲနေတယ်…' : 'Subscription ထည့်မည်'),
-        ),
-        ..._subscriptionTiles(store, muted),
-        const SizedBox(height: 24),
         // ---- theme selector ----
-        const Text('Theme',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        const Text(
+          'Theme',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
         const SizedBox(height: 6),
         Card(
           elevation: 0,
@@ -408,8 +311,10 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 24),
-        const Text('Kill Switch',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        const Text(
+          'Kill Switch',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
         const SizedBox(height: 6),
         Card(
           elevation: 0,
@@ -430,7 +335,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 messenger.showSnackBar(
                   SnackBar(
                     content: const Text(
-                        'Kill switch ဖွင့်ပြီးပြီ — အပြည့်အဝ အလုပ်လုပ်ဖို့ system setting မှာ "Block connections without VPN" ဖွင့်ပါ။'),
+                      'Kill switch ဖွင့်ပြီးပြီ — အပြည့်အဝ အလုပ်လုပ်ဖို့ system setting မှာ "Block connections without VPN" ဖွင့်ပါ။',
+                    ),
                     action: SnackBarAction(
                       label: 'System setting ဖွင့်မယ်',
                       onPressed: () =>
@@ -444,8 +350,10 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 24),
-        const Text('App ရွေးချယ် VPN',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        const Text(
+          'App ရွေးချယ် VPN',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
         const SizedBox(height: 6),
         Card(
           elevation: 0,
@@ -460,17 +368,19 @@ class _SettingsTabState extends State<SettingsTab> {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const PerAppVpnPage()),
-              );
+              await Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const PerAppVpnPage()));
               if (mounted) setState(() {});
             },
           ),
         ),
         const SizedBox(height: 24),
         OutlinedButton.icon(
-          onPressed: () => launchUrl(Uri.parse(AmktConfig.telegramUrl),
-              mode: LaunchMode.externalApplication),
+          onPressed: () => launchUrl(
+            Uri.parse(AmktConfig.telegramUrl),
+            mode: LaunchMode.externalApplication,
+          ),
           icon: const Icon(Icons.send),
           label: const Text('Telegram — @amktvpn'),
         ),
@@ -482,74 +392,6 @@ class _SettingsTabState extends State<SettingsTab> {
         ),
       ],
     );
-  }
-
-  List<Widget> _manualServerTiles(AppStore store, Color muted) {
-    final manual = store.serversCache[AppStore.manualSubId] ?? [];
-    if (manual.isEmpty) return const [];
-    return [
-      const SizedBox(height: 8),
-      ...manual.map((s) => Card(
-            elevation: 0,
-            child: ListTile(
-              dense: true,
-              leading: const Icon(Icons.key, size: 20),
-              title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(
-                '${s.protocol.label} • ${s.countryName}',
-                style: TextStyle(color: muted, fontSize: 12),
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () async {
-                  await store.removeManualServer(s.id);
-                  if (mounted) setState(() {});
-                },
-              ),
-            ),
-          )),
-    ];
-  }
-
-  List<Widget> _subscriptionTiles(AppStore store, Color muted) {
-    final subs = store.subscriptions
-        .where((s) => s.id != AppStore.freeSubId)
-        .toList();
-    if (subs.isEmpty) return const [];
-    return [
-      const SizedBox(height: 8),
-      ...subs.map((sub) {
-        final count = (store.serversCache[sub.id] ?? []).length;
-        final own = AppStore.isOwnSubscriptionUrl(sub.url);
-        final info = store.getUserInfo(sub.id);
-        final infoLine =
-            (info != null && info.displayLine.isNotEmpty) ? '\n${info.displayLine}' : '';
-        return Card(
-          elevation: 0,
-          child: ListTile(
-            dense: true,
-            leading: Icon(
-              own ? Icons.star : Icons.link,
-              size: 20,
-              color: own ? Colors.amber : null,
-            ),
-            title: Text(sub.label,
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              '$count servers${own ? ' • ကိုယ့် subscription — ကြော်ငြာ မပေါ်ဘူး' : ''}$infoLine',
-              style: TextStyle(color: muted, fontSize: 12),
-            ),
-            trailing: IconButton(
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () async {
-                await store.removeSubscription(sub.id);
-                if (mounted) setState(() {});
-              },
-            ),
-          ),
-        );
-      }),
-    ];
   }
 
   String _fmtDate(DateTime? d) {
