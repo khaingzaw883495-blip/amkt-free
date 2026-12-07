@@ -59,7 +59,12 @@ class BuyerServersService {
   /// null. Never throws, never logs links.
   static Future<List<VpnServer>?> fetchBuyerServers(AppStore store) async {
     final code = store.noAdsCode;
-    if (code == null || code.isEmpty || !store.hasNoAdsAccess) {
+    // Only send a code when it is currently valid. A stale/expired code may
+    // remain cached after the user becomes VIP by Device ID; sending it would
+    // prevent the backend from treating this as a device-only VIP request.
+    final validCode = store.hasNoAdsAccess && code != null && code.isNotEmpty;
+    if ((!store.hasNoAdsAccess && !store.hasVipAccess) ||
+        (!validCode && !store.hasVipAccess)) {
       return const [];
     }
     try {
@@ -68,7 +73,10 @@ class BuyerServersService {
           .post(
             Uri.parse(AmktConfig.buyerServersUrl),
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'code': code, 'device_id': deviceId}),
+            body: jsonEncode({
+              if (validCode) 'code': code,
+              'device_id': deviceId,
+            }),
           )
           .timeout(_timeout);
       if (res.statusCode != 200 || res.body.trim().isEmpty) {

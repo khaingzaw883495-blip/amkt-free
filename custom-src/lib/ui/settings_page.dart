@@ -1,21 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import '../services/app_store.dart';
 import '../services/buyer_servers.dart';
 import '../services/fcm_service.dart';
-import '../services/redeem_code.dart';
 import '../services/theme_mode.dart';
 import '../services/vpn_engine.dart';
-import '../services/price_service.dart';
+import '../services/vip_sync_service.dart';
 import 'battery_guide_page.dart';
 import 'history_page.dart';
-import 'hotspot_page.dart';
 import 'per_app_vpn_page.dart';
 
-/// Settings tab (v1.0.10): VIP/No-Ads code, manual key & subscription entry,
-/// Theme, Total Data Usage + Reset, Hotspot Share, Connection History,
+/// Settings tab (v1.0.10): Device ID VIP sync, manual key & subscription entry,
+/// Theme, Total Data Usage + Reset, Connection History,
 /// Battery Optimization guide, Kill Switch, and Per-App VPN.
 class SettingsTab extends StatefulWidget {
   final AppStore store;
@@ -37,13 +36,19 @@ class SettingsTab extends StatefulWidget {
 
 class _SettingsTabState extends State<SettingsTab> {
   AppStore get _store => widget.store;
+  String _tr(String my, String en) => my;
 
-  final _codeCtrl = TextEditingController();
-  bool _codeBusy = false;
+  bool _syncBusy = false;
+  late final Future<String> _deviceIdFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _deviceIdFuture = _store.getOrCreateDeviceId();
+  }
 
   @override
   void dispose() {
-    _codeCtrl.dispose();
     super.dispose();
   }
 
@@ -58,34 +63,20 @@ class _SettingsTabState extends State<SettingsTab> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _redeemCode() async {
-    final code = _codeCtrl.text.trim();
-    if (code.isEmpty || _codeBusy) return;
-    setState(() => _codeBusy = true);
-    final result = await NoAdsCodeService.redeemCode(_store, code);
-    if (!mounted) return;
-    setState(() => _codeBusy = false);
-    if (result.valid) {
-      await BuyerServersService.refreshBuyerServers(_store);
-      await FcmService.syncTierTopic(isPaid: _store.hasPaidAccess);
-      final exp = result.expiresAt;
-      final expText = exp == null
-          ? ''
-          : ' — သက်တမ်း: ${exp.year}-${exp.month.toString().padLeft(2, '0')}-${exp.day.toString().padLeft(2, '0')}';
-      _snack('ကုတ် မှန်ပါတယ် — ကြော်ငြာ မပေါ်တော့ဘူး$expText');
-      _codeCtrl.clear();
-      widget.onNoAdsChanged?.call();
-      setState(() {});
-    } else {
-      _snack(result.message);
-    }
-  }
 
-  Future<void> _renewCode() async {
-    await launchUrl(
-      Uri.parse('https://t.me/mmoutlinekey_bot'),
-      mode: LaunchMode.externalApplication,
-    ).catchError((_) => false);
+  Future<void> _syncVip() async {
+    if (!mounted) return;
+    setState(() => _syncBusy = true);
+    final result = await VipSyncService.sync(_store, force: true);
+    if (!mounted) return;
+    if (result.active) {
+      await BuyerServersService.refreshBuyerServers(_store);
+    }
+    await FcmService.syncTierTopic(isPaid: _store.hasPaidAccess);
+    setState(() => _syncBusy = false);
+    _snack(result.message);
+    widget.onNoAdsChanged?.call();
+    setState(() {});
   }
 
   Future<void> _confirmResetDataUsage() async {
@@ -131,9 +122,9 @@ class _SettingsTabState extends State<SettingsTab> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'Settings',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
+        Text(
+          _tr('Settings', 'Settings'),
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
         ),
         const SizedBox(height: 16),
         OutlinedButton.icon(
@@ -141,55 +132,59 @@ class _SettingsTabState extends State<SettingsTab> {
           icon: const Icon(Icons.system_update),
           label: const Text('အပ်ဒိတ် စစ်မယ်'),
         ),
-        const SizedBox(height: 12),
-        Text(
-          'Telegram bot ကနေ ဝယ်ထားတဲ့ ကုတ် (AMKT-XXXX-XXXX) ထည့်ပါ — ကြော်ငြာ မပေါ်တော့ဘူး၊ ၇ စက္ကန့်လည်း စောင့်စရာ မလိုတော့ဘူး။ ကုတ်က ဖုန်းတစ်လုံးထဲနဲ့ဘဲ အသုံးပြုလို့ရပါတယ်။',
-          style: TextStyle(color: muted),
-        ),
         const SizedBox(height: 8),
-        if (store.hasNoAdsAccess) ...[
-          Card(
-            elevation: 0,
-            child: ListTile(
-              leading: const Icon(Icons.check_circle, color: Colors.green),
-              title: Text('သက်တမ်း: ${_fmtDate(store.noAdsExpiresAt)}'),
-            ),
-          ),
-        ] else ...[
-          if (store.noAdsCode != null)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                'ကုတ် သက်တမ်း ကုန်နေပါပြီ — ကုတ်အသစ် ထည့်ပါ။',
-                style: TextStyle(color: Colors.orange),
+        FutureBuilder<String>(
+          future: _deviceIdFuture,
+          builder: (context, snapshot) {
+            final id = snapshot.data;
+            return Card(
+              elevation: 0,
+              child: ListTile(
+                leading: const Icon(Icons.phone_android),
+                title: Text(_tr('Device ID', 'Device ID')),
+                subtitle: Text(
+                  id ?? 'ဖတ်နေတယ်…',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+                trailing: id == null
+                    ? null
+                    : IconButton(
+                        tooltip: _tr('ကူးရန်', 'Copy'),
+                        icon: const Icon(Icons.copy),
+                        onPressed: () async {
+                          await Clipboard.setData(ClipboardData(text: id));
+                          if (mounted) _snack(_tr('Device ID ကူးပြီးပြီ', 'Device ID copied'));
+                        },
+                      ),
               ),
-            ),
-          TextField(
-            controller: _codeCtrl,
-            textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(
-              labelText: 'ကုတ်',
-              hintText: 'AMKT-XXXX-XXXX',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 8),
-          ElevatedButton(
-            onPressed: _codeBusy ? null : _redeemCode,
-            child: Text(_codeBusy ? 'စစ်နေတယ်…' : 'ကုတ် ထည့်မည်'),
-          ),
-        ],
-        const SizedBox(height: 8),
-        ValueListenableBuilder<String>(
-          valueListenable: PriceService.display,
-          builder: (context, price, _) =>
-              Text('VIP Fast Server — $price', style: TextStyle(color: muted)),
+            );
+          },
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _syncBusy ? null : _syncVip,
+          icon: const Icon(Icons.sync),
+          label: Text(_syncBusy ? _tr('VIP စစ်နေတယ်…', 'Checking VIP…') : 'Sync VIP Status'),
+        ),
+        if (store.hasVipAccess && store.vipExpiresAt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              _tr(
+                'VIP သက်တမ်း ${_fmtDate(store.vipExpiresAt)} အထိ',
+                'VIP expires ${_fmtDate(store.vipExpiresAt)}',
+              ),
+              style: const TextStyle(
+                color: Colors.green,
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
         const SizedBox(height: 4),
         Wrap(
           children: [
-            Text('Telegram ', style: TextStyle(color: muted)),
+            Text(_tr('ဆက်သွယ်ရန် ', 'Contact '), style: TextStyle(color: muted)),
             GestureDetector(
               onTap: () => launchUrl(
                 Uri.parse('https://t.me/mmoutlinekey_bot'),
@@ -203,8 +198,25 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
               ),
             ),
-            Text(' မှာ ဝယ်လို့ရတယ်', style: TextStyle(color: muted)),
+            const SizedBox.shrink(),
           ],
+        ),
+        const SizedBox(height: 8),
+        Card(
+          elevation: 0,
+          child: ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: Text(_tr('Privacy Policy', 'Privacy Policy')),
+            subtitle: Text(
+              _tr('ကိုယ်ရေးအချက်အလက် မူဝါဒကို ဖတ်ရန်', 'Read our privacy policy'),
+              style: TextStyle(color: muted, fontSize: 12),
+            ),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => launchUrl(
+              Uri.parse(AmktConfig.privacyPolicyUrl),
+              mode: LaunchMode.externalApplication,
+            ),
+          ),
         ),
         const SizedBox(height: 24),
         // ---- Tools & Records (v1.0.10) ----
@@ -228,21 +240,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   onPressed: _confirmResetDataUsage,
                   child: const Text('Reset'),
                 ),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.wifi_tethering),
-                title: const Text('Hotspot VPN မျှသုံးရန်'),
-                subtitle: Text(
-                  'VPN ကို Wi-Fi Hotspot ကနေ အခြားစက်များသို့ မျှပေးမယ်',
-                  style: TextStyle(color: muted, fontSize: 12),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const HotspotPage()),
-                  );
-                },
               ),
               const Divider(height: 1),
               ListTile(

@@ -1,6 +1,5 @@
 package com.amkt.vpn
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -94,26 +93,6 @@ class MainActivity : FlutterActivity() {
                                 result.success(false)
                             }
                         }
-                    }
-                    "openHotspotSettings" -> {
-                        val intents = listOf(
-                            Intent().setComponent(
-                                ComponentName("com.android.settings", "com.android.settings.TetherSettings")
-                            ),
-                            Intent(Settings.ACTION_WIRELESS_SETTINGS),
-                            Intent(Settings.ACTION_SETTINGS)
-                        )
-                        var opened = false
-                        for (intent in intents) {
-                            try {
-                                startActivity(intent)
-                                opened = true
-                                break
-                            } catch (_: Exception) {
-                                // try next fallback
-                            }
-                        }
-                        result.success(opened)
                     }
                     else -> result.notImplemented()
                 }

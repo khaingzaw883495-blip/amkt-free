@@ -7,11 +7,12 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tzlocal;
 
 import 'services/app_store.dart';
+import 'services/buyer_servers.dart';
 import 'services/fcm_service.dart';
 import 'services/notifications.dart';
 import 'services/price_service.dart';
-import 'services/redeem_code.dart';
 import 'services/theme_mode.dart';
+import 'services/vip_sync_service.dart';
 import 'services/vpn_engine.dart';
 import 'ui/home_page.dart';
 
@@ -35,13 +36,20 @@ Future<void> main() async {
     VpnEngine.instance.init(killSwitch: store.killSwitch).catchError((_) {}),
   );
   unawaited(PriceService.refresh());
-  unawaited(NoAdsCodeService.revalidateStoredCode(store).catchError((_) {}));
+  unawaited(_syncVipOnLaunch(store));
   runApp(const AmktVpnApp());
   if (!store.notifPermissionAsked) {
     unawaited(store.markNotifPermissionAsked());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(NotificationService.requestPermission());
     });
+  }
+}
+
+Future<void> _syncVipOnLaunch(AppStore store) async {
+  await VipSyncService.sync(store);
+  if (store.hasPaidAccess) {
+    await BuyerServersService.refreshBuyerServers(store);
   }
 }
 

@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// Native Android helpers via MethodChannel `amktvpn/system`
-/// (battery optimization status/request + hotspot settings).
+/// Native Android helpers via MethodChannel `amktvpn/system`.
 class SystemHelper {
   SystemHelper._();
 
@@ -29,13 +28,4 @@ class SystemHelper {
     }
   }
 
-  /// Opens Android's Hotspot / Tethering settings page.
-  static Future<bool> openHotspotSettings() async {
-    try {
-      final res = await _channel.invokeMethod<bool>('openHotspotSettings');
-      return res ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
 }

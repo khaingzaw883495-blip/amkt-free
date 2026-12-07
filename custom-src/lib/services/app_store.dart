@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
@@ -109,6 +110,9 @@ class AppStore {
   static const _kNoAdsCode = 'noads_code';
   static const _kNoAdsExpires = 'noads_expires_at';
   static const _kNoAdsDeviceId = 'noads_device_id';
+  static const _kVipActive = 'vip_active';
+  static const _kVipExpires = 'vip_expires_at';
+  static const _kVipLastCheck = 'vip_last_check_at';
   static const _kNotifAsked = 'notif_permission_asked';
   static const _kThemeMode = 'theme_mode';
   static const _kTotalDataBytes = 'total_data_bytes';
@@ -119,9 +123,9 @@ class AppStore {
   static const String manualSubId = 'manual';
   static const String _kPerAppPkgs = 'per_app_packages';
 
-  /// Buyer-only servers (code-gated, fetched from the n8n webhook —
+  /// Buyer-only servers (code/device VIP-gated, fetched from the n8n webhook —
   /// never from the public free list). Not a real subscription entry:
-  /// it is only a cache bucket, shown only while a no-ads code is valid.
+  /// it is only a cache bucket, shown only while paid access is valid.
   static const String buyerSubId = 'buyer';
 
   final SharedPreferences _prefs;
@@ -273,12 +277,44 @@ class AppStore {
     return AmktConfig.ownSubscriptionHosts.contains(host);
   }
 
-  /// Paid/VIP treatment gate: valid no-ads code OR own-panel subscription.
-  bool get hasPaidAccess => hasNoAdsAccess || hasOwnSubscription;
+  /// Device-ID VIP state persisted locally after a successful online check.
+  bool get hasVipAccess => _prefs.getBool(_kVipActive) ?? false;
+
+  DateTime? get vipExpiresAt {
+    final raw = _prefs.getString(_kVipExpires);
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  DateTime? get vipLastCheckAt {
+    final raw = _prefs.getString(_kVipLastCheck);
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  bool get vipCheckDue {
+    final last = vipLastCheckAt;
+    return last == null ||
+        DateTime.now().difference(last) >= const Duration(hours: 24);
+  }
+
+  Future<void> markVipChecked() async {
+    await _prefs.setString(_kVipLastCheck, DateTime.now().toIso8601String());
+  }
+
+  Future<void> setVipAccess(bool value, {DateTime? expiresAt}) async {
+    await _prefs.setBool(_kVipActive, value);
+    if (expiresAt == null) {
+      await _prefs.remove(_kVipExpires);
+    } else {
+      await _prefs.setString(_kVipExpires, expiresAt.toIso8601String());
+    }
+  }
+
+  /// Paid/VIP treatment gate: valid no-ads code, Device-ID VIP, or own-panel subscription.
+  bool get hasPaidAccess => hasNoAdsAccess || hasOwnSubscription || hasVipAccess;
 
   /// True when connecting with [server] gets paid/VIP treatment.
   bool hidesAdsFor(VpnServer? server) {
-    if (hasNoAdsAccess) return true;
+    if (hasPaidAccess) return true;
     if (server == null) return false;
     return isOwnSubscription(server.subscriptionId);
   }
@@ -492,11 +528,19 @@ class AppStore {
   Future<String> getOrCreateDeviceId() async {
     final existing = _prefs.getString(_kNoAdsDeviceId);
     if (existing != null && existing.isNotEmpty) return existing;
-    final rnd = Random.secure();
-    final bytes = List<int>.generate(16, (_) => rnd.nextInt(256));
-    final id = bytes
-        .map((b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
+    String id;
+    try {
+      // Keep an existing legacy ID above so in-place upgrades do not break
+      // current VIP bindings. Fresh installs use Android's stable device ID.
+      final androidInfo = await DeviceInfoPlugin().androidInfo;
+      id = androidInfo.id.trim().toLowerCase();
+      if (id.isEmpty) throw StateError('empty Android ID');
+    } catch (_) {
+      // Safe fallback for unusual devices and non-Android test runs.
+      final rnd = Random.secure();
+      final bytes = List<int>.generate(16, (_) => rnd.nextInt(256));
+      id = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    }
     await _prefs.setString(_kNoAdsDeviceId, id);
     return id;
   }

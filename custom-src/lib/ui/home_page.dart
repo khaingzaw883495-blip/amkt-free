@@ -207,7 +207,7 @@ class _MainScreenState extends State<MainScreen> {
       builder: (context) => AlertDialog(
         title: const Text('အချိန်ကုန်သွားပြီ'),
         content: const Text(
-          'Free အချိန် ၆ နာရီ ကုန်သွားပြီမို့ VPN ဖြုတ်လိုက်ပါတယ်။\n\nAdd Time နှိပ်ပြီး ၉ နာရီ ထပ်တိုးလို့ရပါတယ် (တစ်ရက် ၂ ခါ)။ ကုတ် ဝယ်ထားရင် အချိန် ကန့်သတ်ချက် မရှိပါ။',
+          'Free အချိန် ၆ နာရီ ကုန်သွားပြီမို့ VPN ဖြုတ်လိုက်ပါတယ်။\n\nAdd Time နှိပ်ပြီး ၉ နာရီ ထပ်တိုးလို့ရပါတယ် (တစ်ရက် ၂ ခါ)။ VIP ဖြစ်ထားရင် အချိန် ကန့်သတ်ချက် မရှိပါ။',
         ),
         actions: [
           TextButton(
@@ -286,7 +286,7 @@ class _MainScreenState extends State<MainScreen> {
     final launchedUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
     if (mounted && launchedUri != null) _handleWidgetUri(launchedUri);
     await AdConfigService.refresh();
-    if (mounted && !store.hasNoAdsAccess) {
+    if (mounted && !store.hasPaidAccess) {
       await OwnAdPopup.showIfEligible(context);
     }
     unawaited(_refreshAll(silent: true));
@@ -336,7 +336,7 @@ class _MainScreenState extends State<MainScreen> {
       } catch (_) {}
     }
     final selectedBefore = store.selectedServer;
-    if (store.hasNoAdsAccess) {
+    if (store.hasPaidAccess) {
       await BuyerServersService.refreshBuyerServers(store);
       if (selectedBefore != null &&
           selectedBefore.subscriptionId == AppStore.buyerSubId &&
@@ -659,6 +659,7 @@ class _MainScreenState extends State<MainScreen> {
         store: store,
         pings: _pings,
         refreshing: _refreshing,
+        onMeasurePings: () => _measurePings(),
         serverDisplayName: (s) => _serverDisplayName(store, s),
         onSelectServer: (s) async {
           Navigator.of(sheetContext).pop();
@@ -1474,6 +1475,7 @@ class _ServerPickerSheet extends StatefulWidget {
   final AppStore store;
   final Map<String, int?> pings;
   final bool refreshing;
+  final Future<void> Function() onMeasurePings;
   final String Function(VpnServer) serverDisplayName;
   final Future<void> Function(VpnServer) onSelectServer;
   final Future<void> Function(VpnServer) onToggleFavourite;
@@ -1485,6 +1487,7 @@ class _ServerPickerSheet extends StatefulWidget {
     required this.store,
     required this.pings,
     required this.refreshing,
+    required this.onMeasurePings,
     required this.serverDisplayName,
     required this.onSelectServer,
     required this.onToggleFavourite,
@@ -1502,6 +1505,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
   String _query = '';
   final Set<String> _expandedGroups = {};
   bool _localRefreshing = false;
+  bool _pinging = false;
 
   @override
   void initState() {
@@ -1510,6 +1514,19 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
     final sel = widget.store.selectedServer;
     if (sel != null) {
       _expandedGroups.add('${sel.subscriptionId}|${sel.countryCode}');
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_measurePingsOnOpen());
+    });
+  }
+
+  Future<void> _measurePingsOnOpen() async {
+    if (_pinging) return;
+    setState(() => _pinging = true);
+    try {
+      await widget.onMeasurePings();
+    } finally {
+      if (mounted) setState(() => _pinging = false);
     }
   }
 
@@ -1701,7 +1718,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
     final buyerServers = (store.serversCache[AppStore.buyerSubId] ?? [])
         .where(_matchesQuery)
         .toList();
-    if (store.hasNoAdsAccess) {
+    if (store.hasPaidAccess) {
       if (buyerServers.isEmpty) {
         if (_query.isNotEmpty) return const SizedBox.shrink();
         return Column(
@@ -1986,7 +2003,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
         : 0;
     final offColor = isDark ? Colors.white24 : Colors.black12;
     final status = ping == null
-        ? 'Unavailable'
+        ? (_pinging ? 'စစ်နေတယ်…' : 'Unavailable')
         : ping <= 100
         ? 'Fast'
         : ping <= 200
@@ -1994,7 +2011,9 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
         : ping <= 350
         ? 'Slow'
         : 'Unavailable';
-    final statusColor = ping == null || ping > 350
+    final statusColor = ping == null
+        ? (_pinging ? muted : Colors.red)
+        : ping > 350
         ? Colors.red
         : ping <= 100
         ? Colors.green
@@ -2314,7 +2333,7 @@ class _AddTimeDialogState extends State<_AddTimeDialog> {
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
-                'ဒီနေ့ အချိန်တိုးတာ ၂ ခါ ပြည့်သွားပြီ — မနက်ဖြန် ထပ်တိုးလို့ရပါတယ်။ ကုတ် ဝယ်ထားရင် အချိန် ကန့်သတ်ချက် မရှိပါ။',
+                'ဒီနေ့ အချိန်တိုးတာ ၂ ခါ ပြည့်သွားပြီ — မနက်ဖြန် ထပ်တိုးလို့ရပါတယ်။ VIP ဖြစ်ထားရင် အချိန် ကန့်သတ်ချက် မရှိပါ။',
                 style: TextStyle(color: Colors.orange, fontSize: 13),
                 textAlign: TextAlign.center,
               ),

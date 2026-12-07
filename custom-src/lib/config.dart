@@ -59,6 +59,14 @@ class AmktConfig {
   static const String buyerServersUrl =
       'https://n8n.marratethu.web.id/webhook/amkt-noads-buyer-servers';
 
+  /// Bot-backed Device ID VIP status endpoint.
+  static const String vipStatusUrl =
+      'https://n8n.marratethu.web.id/webhook/amkt-vip-device-check';
+
+  /// Public privacy policy page.
+  static const String privacyPolicyUrl =
+      'https://khaingzaw883495-blip.github.io/amkt-free/privacy-policy.html';
+
   /// Own-subscription detection (v1.0.8): a subscription URL whose host
   /// is in this set is Amkt's own Marzban panel — its buyer gets paid
   /// treatment (no ads, no 7-second wait, no time credit).

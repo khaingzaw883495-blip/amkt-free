@@ -141,7 +141,7 @@ class _ConnectAdGateDialogState extends State<_ConnectAdGateDialog> {
             ),
             const SizedBox(height: 10),
             Text(
-              'ကြော်ငြာ မပေါ်ချင်ရင် Settings မှာ ကုတ် ထည့်ပါ (၃,၅၀၀ Ks/month)။',
+              'ကြော်ငြာ မပေါ်ချင်ရင် VIP Sync လုပ်ပါ။',
               style: TextStyle(color: mutedColor, fontSize: 12),
               textAlign: TextAlign.center,
             ),
