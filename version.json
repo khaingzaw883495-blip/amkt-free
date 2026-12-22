@@ -1,6 +1,6 @@
 {
-  "version": "1.1.2",
-  "version_code": 14,
-  "apk_url": "https://github.com/khaingzaw883495-blip/amkt-free/releases/download/v1.1.2/app-release.apk",
-  "notes": "AMKT VPN v1.1.2\n• Persistent Device ID ဖြင့် VIP status ဆက်လက်အသုံးပြုနိုင်မယ်\n• VIP Sync နှင့် Premium Server unlock ပြင်ဆင်ထားတယ်\n• Original Ads နှင့် GitHub update system ထိန်းသိမ်းထားတယ်"
+  "version": "1.1.3",
+  "version_code": 15,
+  "apk_url": "https://github.com/khaingzaw883495-blip/amkt-free/releases/download/v1.1.3/app-release.apk",
+  "notes": "AMKT VPN v1.1.3\n• Public IP နံပါတ်ကို UI မှာ ဖျောက်ထားတယ်\n• Referral code UI နဲ့ ၅ နာရီ connection ad cooldown ထည့်ထားတယ်\n• Active users display နဲ့ UI ပြင်ဆင်ချက်များ ပါဝင်တယ်"
 }
