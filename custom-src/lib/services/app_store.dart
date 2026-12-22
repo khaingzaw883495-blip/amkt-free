@@ -113,6 +113,7 @@ class AppStore {
   static const _kVipActive = 'vip_active';
   static const _kVipExpires = 'vip_expires_at';
   static const _kVipLastCheck = 'vip_last_check_at';
+  static const _kConnectAdAccessUntil = 'connect_ad_access_until';
   static const _kNotifAsked = 'notif_permission_asked';
   static const _kThemeMode = 'theme_mode';
   static const _kTotalDataBytes = 'total_data_bytes';
@@ -523,6 +524,25 @@ class AppStore {
     final cache = serversCache;
     cache.remove(buyerSubId);
     await _saveServersCache(cache);
+  }
+
+  // --------------------------------------------- connect-ad cooldown
+
+  /// Local cooldown for the VPN connection ad only. This is intentionally
+  /// separate from the Add Time ad and the free-time credit system.
+  DateTime? get connectAdAccessUntil {
+    final raw = _prefs.getString(_kConnectAdAccessUntil);
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  bool get hasConnectAdAccess {
+    final until = connectAdAccessUntil;
+    return until != null && until.isAfter(DateTime.now());
+  }
+
+  Future<void> grantConnectAdAccess() async {
+    final until = DateTime.now().add(const Duration(hours: 5));
+    await _prefs.setString(_kConnectAdAccessUntil, until.toIso8601String());
   }
 
   Future<String> getOrCreateDeviceId() async {

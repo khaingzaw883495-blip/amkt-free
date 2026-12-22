@@ -6,6 +6,7 @@ import '../config.dart';
 import '../services/app_store.dart';
 import '../services/buyer_servers.dart';
 import '../services/fcm_service.dart';
+import '../services/referral_service.dart';
 import '../services/theme_mode.dart';
 import '../services/vpn_engine.dart';
 import '../services/vip_sync_service.dart';
@@ -39,16 +40,21 @@ class _SettingsTabState extends State<SettingsTab> {
   String _tr(String my, String en) => my;
 
   bool _syncBusy = false;
+  bool _referralBusy = false;
+  ReferralData? _referral;
+  final _referralCodeController = TextEditingController();
   late final Future<String> _deviceIdFuture;
 
   @override
   void initState() {
     super.initState();
     _deviceIdFuture = _store.getOrCreateDeviceId();
+    _loadReferral();
   }
 
   @override
   void dispose() {
+    _referralCodeController.dispose();
     super.dispose();
   }
 
@@ -63,7 +69,6 @@ class _SettingsTabState extends State<SettingsTab> {
     if (mounted) setState(() {});
   }
 
-
   Future<void> _syncVip() async {
     if (!mounted) return;
     setState(() => _syncBusy = true);
@@ -77,6 +82,58 @@ class _SettingsTabState extends State<SettingsTab> {
     _snack(result.message);
     widget.onNoAdsChanged?.call();
     setState(() {});
+  }
+
+  Future<void> _loadReferral() async {
+    try {
+      final deviceId = await _deviceIdFuture;
+      final data = await ReferralService.createOrGet(deviceId);
+      if (mounted) setState(() => _referral = data);
+    } catch (_) {
+      // Referral is optional; do not block or disrupt the main app.
+    }
+  }
+
+  Future<void> _validateReferral() async {
+    final code = _referralCodeController.text.trim();
+    if (code.isEmpty) {
+      _snack('Referral code ထည့်ပါ');
+      return;
+    }
+    setState(() => _referralBusy = true);
+    try {
+      final deviceId = await _deviceIdFuture;
+      final data = await ReferralService.validate(
+        referralCode: code,
+        buyerDeviceId: deviceId,
+      );
+      if (mounted) {
+        _referralCodeController.clear();
+        _snack(
+          data.ok
+              ? (data.message ??
+                    'Referral code လက်ခံပြီးပါပြီ။ VIP ဝယ်ပြီးရင် မိတ်ဆွေကို VIP 3 ရက် ရပါမယ်။')
+              : (data.message ?? 'Referral code မမှန်ပါ'),
+        );
+      }
+    } catch (_) {
+      if (mounted) _snack('Referral code စစ်မရပါ။ Internet ပြန်စစ်ပါ။');
+    } finally {
+      if (mounted) setState(() => _referralBusy = false);
+    }
+  }
+
+  Future<void> _refreshReferral() async {
+    setState(() => _referralBusy = true);
+    try {
+      final deviceId = await _deviceIdFuture;
+      final data = await ReferralService.status(deviceId);
+      if (mounted) setState(() => _referral = data);
+    } catch (_) {
+      if (mounted) _snack('Referral status ဖတ်မရပါ။ Internet ပြန်စစ်ပါ။');
+    } finally {
+      if (mounted) setState(() => _referralBusy = false);
+    }
   }
 
   Future<void> _confirmResetDataUsage() async {
@@ -127,6 +184,11 @@ class _SettingsTabState extends State<SettingsTab> {
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
         ),
         const SizedBox(height: 16),
+        const Text(
+          'Account & VIP',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        const SizedBox(height: 6),
         OutlinedButton.icon(
           onPressed: widget.onCheckForUpdate,
           icon: const Icon(Icons.system_update),
@@ -153,7 +215,10 @@ class _SettingsTabState extends State<SettingsTab> {
                         icon: const Icon(Icons.copy),
                         onPressed: () async {
                           await Clipboard.setData(ClipboardData(text: id));
-                          if (mounted) _snack(_tr('Device ID ကူးပြီးပြီ', 'Device ID copied'));
+                          if (mounted)
+                            _snack(
+                              _tr('Device ID ကူးပြီးပြီ', 'Device ID copied'),
+                            );
                         },
                       ),
               ),
@@ -164,7 +229,11 @@ class _SettingsTabState extends State<SettingsTab> {
         OutlinedButton.icon(
           onPressed: _syncBusy ? null : _syncVip,
           icon: const Icon(Icons.sync),
-          label: Text(_syncBusy ? _tr('VIP စစ်နေတယ်…', 'Checking VIP…') : 'Sync VIP Status'),
+          label: Text(
+            _syncBusy
+                ? _tr('VIP စစ်နေတယ်…', 'Checking VIP…')
+                : 'Sync VIP Status',
+          ),
         ),
         if (store.hasVipAccess && store.vipExpiresAt != null)
           Padding(
@@ -184,7 +253,10 @@ class _SettingsTabState extends State<SettingsTab> {
         const SizedBox(height: 4),
         Wrap(
           children: [
-            Text(_tr('ဆက်သွယ်ရန် ', 'Contact '), style: TextStyle(color: muted)),
+            Text(
+              _tr('ဆက်သွယ်ရန် ', 'Contact '),
+              style: TextStyle(color: muted),
+            ),
             GestureDetector(
               onTap: () => launchUrl(
                 Uri.parse('https://t.me/mmoutlinekey_bot'),
@@ -204,11 +276,126 @@ class _SettingsTabState extends State<SettingsTab> {
         const SizedBox(height: 8),
         Card(
           elevation: 0,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.card_giftcard),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'မိတ်ဆွေဖိတ်ပြီး VIP ရယူရန်',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Refresh',
+                      onPressed: _referralBusy ? null : _refreshReferral,
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (_referral?.code.isNotEmpty == true) ...[
+                  SelectableText(
+                    _referral!.code,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: linkColor,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: _referral!.code),
+                          );
+                          if (mounted) _snack('Referral code ကူးပြီးပြီ');
+                        },
+                        icon: const Icon(Icons.copy, size: 16),
+                        label: const Text('ကူးရန်'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => launchUrl(
+                          Uri.parse(
+                            'https://t.me/share/url?text=${Uri.encodeComponent('AMKT VPN Referral Code: ${_referral!.code}')}',
+                          ),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: const Icon(Icons.share, size: 16),
+                        label: const Text('Share'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'ဖိတ်ထားသူ: ${_referral!.verifiedBuyers} ယောက် · ရပြီးသား: ${_referral!.rewardDaysEarned} ရက်',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                ] else
+                  Text(
+                    _referral?.message ?? 'Referral code ဖတ်နေတယ်…',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  'မိတ်ဆွေတစ်ယောက် VIP ဝယ်တိုင်း VIP 3 ရက် အခမဲ့ ရပါမယ်။',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+                const Divider(height: 24),
+                TextField(
+                  controller: _referralCodeController,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'မိတ်ဆွေရဲ့ Referral code ထည့်ရန်',
+                    hintText: 'AMKTXXXXXXXX',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _referralBusy ? null : _validateReferral,
+                  icon: const Icon(Icons.verified_outlined),
+                  label: Text(
+                    _referralBusy ? 'စစ်နေတယ်…' : 'Referral code စစ်မယ်',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Privacy & Support',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        const SizedBox(height: 6),
+        Card(
+          elevation: 0,
           child: ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
             title: Text(_tr('Privacy Policy', 'Privacy Policy')),
             subtitle: Text(
-              _tr('ကိုယ်ရေးအချက်အလက် မူဝါဒကို ဖတ်ရန်', 'Read our privacy policy'),
+              _tr(
+                'ကိုယ်ရေးအချက်အလက် မူဝါဒကို ဖတ်ရန်',
+                'Read our privacy policy',
+              ),
               style: TextStyle(color: muted, fontSize: 12),
             ),
             trailing: const Icon(Icons.open_in_new),
@@ -219,9 +406,9 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 24),
-        // ---- Tools & Records (v1.0.10) ----
+        // ---- Connection & Tools ----
         const Text(
-          'အသုံးဝင် ကိရိယာများ',
+          'Connection & Tools',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 6),
@@ -278,9 +465,9 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 24),
-        // ---- theme selector ----
+        // ---- appearance ----
         const Text(
-          'Theme',
+          'Appearance',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 6),

@@ -6,6 +6,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/ad_config.dart';
+import '../services/active_users_service.dart';
 import '../models/vpn_server.dart';
 import '../services/app_store.dart';
 import '../services/app_update.dart';
@@ -507,9 +508,11 @@ class _MainScreenState extends State<MainScreen> {
       await _showAddTimeDialog();
       return;
     }
-    if (!store.hidesAdsFor(server)) {
+    if (!store.hidesAdsFor(server) && !store.hasConnectAdAccess) {
       final go = await showConnectAdGate(context);
       if (!go || !mounted) return;
+      // Start the five-hour cooldown only after the ad gate completes.
+      await store.grantConnectAdAccess();
     }
     try {
       await PerAppVpnService.applyStoredSelection(store);
@@ -793,10 +796,21 @@ class _MainScreenState extends State<MainScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.speed),
-            tooltip: 'Speedtest စစ်မယ်',
-            onPressed: _openSpeedtestDialog,
+          ValueListenableBuilder<int?>(
+            valueListenable: ActiveUsersService.instance.activeUsers,
+            builder: (context, count, _) => Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: Center(
+                child: Text(
+                  count == null ? 'Online' : 'Online $count',
+                  style: TextStyle(
+                    color: isDark ? Colors.white70 : const Color(0xFF475569),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -1034,14 +1048,14 @@ class _MainScreenState extends State<MainScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                'IP စစ်နေတယ်…',
+                'ဆာဗာစစ်နေတယ်…',
                 style: TextStyle(color: muted, fontSize: 12),
               ),
             ] else if (_ipInfo != null) ...[
               Text(_ipInfo!.countryFlag, style: const TextStyle(fontSize: 15)),
               const SizedBox(width: 6),
               Text(
-                '${_ipInfo!.ip} • ${_ipInfo!.country}',
+                _ipInfo!.country,
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -1052,7 +1066,10 @@ class _MainScreenState extends State<MainScreen> {
             ] else ...[
               Icon(Icons.public, size: 14, color: muted),
               const SizedBox(width: 6),
-              Text('IP စစ်မယ်', style: TextStyle(color: muted, fontSize: 12)),
+              Text(
+                'နိုင်ငံစစ်မယ်',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
             ],
           ],
         ),
@@ -2003,14 +2020,14 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
         : 0;
     final offColor = isDark ? Colors.white24 : Colors.black12;
     final status = ping == null
-        ? (_pinging ? 'စစ်နေတယ်…' : 'Unavailable')
+        ? (_pinging ? 'စစ်နေတယ်…' : 'Ping မရသေးပါ')
         : ping <= 100
         ? 'Fast'
         : ping <= 200
         ? 'Normal'
         : ping <= 350
         ? 'Slow'
-        : 'Unavailable';
+        : 'Ping မရသေးပါ';
     final statusColor = ping == null
         ? (_pinging ? muted : Colors.red)
         : ping > 350
