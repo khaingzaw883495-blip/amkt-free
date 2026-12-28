@@ -283,6 +283,21 @@ class _SettingsTabState extends State<SettingsTab> {
               textAlign: TextAlign.center,
             ),
           ),
+        if (store.hasWelcomeNoAdsAccess && store.welcomeNoAdsExpiresAt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              _tr(
+                'ကြော်ငြာပိတ်ထားသည် — ${_fmtDate(store.welcomeNoAdsExpiresAt)} အထိ',
+                'Ads off — expires ${_fmtDate(store.welcomeNoAdsExpiresAt)}',
+              ),
+              style: const TextStyle(
+                color: Colors.green,
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
         const SizedBox(height: 4),
         Wrap(
           children: [

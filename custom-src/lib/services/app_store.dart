@@ -116,6 +116,8 @@ class AppStore {
   static const _kVipExpires = 'vip_expires_at';
   static const _kVipLastCheck = 'vip_last_check_at';
   static const _kConnectAdAccessUntil = 'connect_ad_access_until';
+  static const _kWelcomeNoAdsClaimed = 'welcome_noads_claimed';
+  static const _kWelcomeNoAdsExpires = 'welcome_noads_expires_at';
   static const _kNotifAsked = 'notif_permission_asked';
   static const _kThemeMode = 'theme_mode';
   static const _kLanguageCode = 'language_code';
@@ -327,9 +329,41 @@ class AppStore {
   bool get hasPaidAccess =>
       hasNoAdsAccess || hasOwnSubscription || hasVipAccess;
 
+  /// Welcome offer removes ads only. It must not unlock VIP UI, premium
+  /// servers, or unlimited free-time treatment.
+  DateTime? get welcomeNoAdsExpiresAt {
+    final raw = _prefs.getString(_kWelcomeNoAdsExpires);
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  bool get welcomeNoAdsClaimed =>
+      _prefs.getBool(_kWelcomeNoAdsClaimed) ?? false;
+
+  bool get hasWelcomeNoAdsAccess {
+    final expires = welcomeNoAdsExpiresAt;
+    return expires != null && expires.isAfter(DateTime.now());
+  }
+
+  bool get hasAdFreeAccess => hasPaidAccess || hasWelcomeNoAdsAccess;
+
+  Future<void> markWelcomeNoAdsClaimed() async {
+    await _prefs.setBool(_kWelcomeNoAdsClaimed, true);
+  }
+
+  Future<void> saveWelcomeNoAds(DateTime? expiresAt) async {
+    if (expiresAt == null) {
+      await _prefs.remove(_kWelcomeNoAdsExpires);
+    } else {
+      await _prefs.setString(
+        _kWelcomeNoAdsExpires,
+        expiresAt.toIso8601String(),
+      );
+    }
+  }
+
   /// True when connecting with [server] gets paid/VIP treatment.
   bool hidesAdsFor(VpnServer? server) {
-    if (hasPaidAccess) return true;
+    if (hasAdFreeAccess) return true;
     if (server == null) return false;
     return isOwnSubscription(server.subscriptionId);
   }

@@ -4,7 +4,6 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 class ActiveUsersService {
   ActiveUsersService._();
@@ -13,8 +12,6 @@ class ActiveUsersService {
   static final _endpoint = Uri.parse(
     'https://n8n.marratethu.web.id/webhook/amkt-active-users',
   );
-  static const _sessionIdKey = 'active_users_anonymous_session_id';
-
   final ValueNotifier<int?> activeUsers = ValueNotifier<int?>(null);
   Timer? _heartbeatTimer;
   String? _sessionId;
@@ -23,12 +20,9 @@ class ActiveUsersService {
   Future<void> start() async {
     if (_started) return;
     _started = true;
-    final prefs = await SharedPreferences.getInstance();
-    _sessionId = prefs.getString(_sessionIdKey);
-    if (_sessionId == null || _sessionId!.isEmpty) {
-      _sessionId = _uuidV4();
-      await prefs.setString(_sessionIdKey, _sessionId!);
-    }
+    // A fresh anonymous UUID is intentionally kept in memory only for this
+    // app process. It is not a returning-user or device identifier.
+    _sessionId = _uuidV4();
 
     // First heartbeat immediately after app startup.
     await _sendHeartbeat();

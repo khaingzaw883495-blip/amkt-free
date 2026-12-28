@@ -20,6 +20,7 @@ import '../services/price_service.dart';
 import '../services/subscription_service.dart';
 import '../services/time_credit.dart';
 import '../services/vpn_engine.dart';
+import '../services/welcome_noads_service.dart';
 import '../widgets/ad_banner.dart';
 import '../widgets/interstitial_ad.dart';
 import '../widgets/own_ad_popup.dart';
@@ -94,10 +95,10 @@ class _MainScreenState extends State<MainScreen>
 
   Future<void> _showAppOpenAdIfEligible() async {
     final store = _store;
-    if (store == null || store.hasPaidAccess || _appOpenAdRequested) return;
+    if (store == null || store.hasAdFreeAccess || _appOpenAdRequested) return;
     _appOpenAdRequested = true;
     try {
-      await AdMobService.showAppOpenIfEligible(isPaid: store.hasPaidAccess);
+      await AdMobService.showAppOpenIfEligible(isPaid: store.hasAdFreeAccess);
     } finally {
       _appOpenAdRequested = false;
     }
@@ -299,6 +300,7 @@ class _MainScreenState extends State<MainScreen>
 
   Future<void> _load() async {
     final store = await AppStore.load();
+    final welcomeClaim = WelcomeNoAdsService.claimIfEligible(store);
     final credit = await TimeCreditService.load();
     if (!mounted) return;
     setState(() {
@@ -311,11 +313,16 @@ class _MainScreenState extends State<MainScreen>
     }
     final launchedUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
     if (mounted && launchedUri != null) _handleWidgetUri(launchedUri);
+    final welcomeResult = await welcomeClaim;
+    if (welcomeResult?.granted == true && mounted) {
+      setState(() {});
+      _snack(welcomeResult!.message);
+    }
     await AdConfigService.refresh();
-    if (mounted && !store.hasPaidAccess) {
+    if (mounted && !store.hasAdFreeAccess) {
       await _showAppOpenAdIfEligible();
     }
-    if (mounted && !store.hasPaidAccess) {
+    if (mounted && !store.hasAdFreeAccess) {
       await OwnAdPopup.showIfEligible(context);
     }
     unawaited(_refreshAll(silent: true));
@@ -886,13 +893,15 @@ class _MainScreenState extends State<MainScreen>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       children: [
-        const Center(child: OwnAdBanner()),
-        const SizedBox(height: 12),
+        if (!store.hasAdFreeAccess) ...[
+          const Center(child: OwnAdBanner()),
+          const SizedBox(height: 12),
+        ],
         _buildStatusSection(store),
         const SizedBox(height: 14),
         _buildServerSelectorCard(store),
         const SizedBox(height: 12),
-        if (!store.hasPaidAccess) ...[
+        if (!store.hasAdFreeAccess) ...[
           const Center(child: AdBanner()),
           const SizedBox(height: 12),
         ],
