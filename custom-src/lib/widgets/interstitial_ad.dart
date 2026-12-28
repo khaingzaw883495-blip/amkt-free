@@ -51,8 +51,10 @@ class _ConnectAdGateDialogState extends State<_ConnectAdGateDialog> {
     final uri = Uri.tryParse(AdConfigService.current.adLink);
     if (uri == null) return;
     unawaited(
-      launchUrl(uri, mode: LaunchMode.externalApplication)
-          .catchError((_) => false),
+      launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      ).catchError((_) => false),
     );
   }
 
@@ -111,10 +113,7 @@ class _ConnectAdGateDialogState extends State<_ConnectAdGateDialog> {
               _remaining > 0
                   ? 'ချိတ်ဆက်ဖို့ $_remaining စက္ကန့် စောင့်ပါ…'
                   : 'ချိတ်ဆက်နေတယ်…',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),

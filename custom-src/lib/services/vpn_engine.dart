@@ -88,14 +88,16 @@ class VpnEngine {
 
   Future<void> init({bool killSwitch = false}) async {
     if (_initialized) return;
-    await SingBox.instance.initialize(const SingBoxOptions(
-      android: SingBoxAndroidOptions(
-        notificationTitle: 'AMKT VPN',
-        notificationIcon: 'ic_vpn',
-        showTrafficInNotification: true,
-        stopActionTitle: 'Disconnect',
+    await SingBox.instance.initialize(
+      const SingBoxOptions(
+        android: SingBoxAndroidOptions(
+          notificationTitle: 'AMKT VPN',
+          notificationIcon: 'ic_vpn',
+          showTrafficInNotification: true,
+          stopActionTitle: 'Disconnect',
+        ),
       ),
-    ));
+    );
     // v1.0.2 — auto-reconnect: let the native service restart the
     // tunnel itself after network changes / failures (START_STICKY).
     // Kill switch: apply the stored toggle (see applyKillSwitch).
@@ -125,13 +127,15 @@ class VpnEngine {
       }
     });
     SingBox.instance.watchConnectionStats().listen((s) {
-      _emitStats(VpnStats(
-        downSpeed: s.downloadSpeed.toInt(),
-        upSpeed: s.uploadSpeed.toInt(),
-        downTotal: s.downloadTotal.toInt(),
-        upTotal: s.uploadTotal.toInt(),
-        durationSeconds: _durationSeconds(s.duration),
-      ));
+      _emitStats(
+        VpnStats(
+          downSpeed: s.downloadSpeed.toInt(),
+          upSpeed: s.uploadSpeed.toInt(),
+          downTotal: s.downloadTotal.toInt(),
+          upTotal: s.uploadTotal.toInt(),
+          durationSeconds: _durationSeconds(s.duration),
+        ),
+      );
     });
     SingBox.instance.watchConnectionState().listen((st) {
       final err = st.error;
@@ -188,8 +192,10 @@ class VpnEngine {
         // attempts run out, stop trying and say so plainly.
         if (_reconnectAttempts >= 3) {
           _wantConnected = false;
-          _setState(VpnState.error,
-              error: 'လိုင်း ပြုတ်သွားလို့ ပြန်ချိတ်မရပါ — Connect ပြန်နှိပ်ပါ');
+          _setState(
+            VpnState.error,
+            error: 'လိုင်း ပြုတ်သွားလို့ ပြန်ချိတ်မရပါ — Connect ပြန်နှိပ်ပါ',
+          );
         }
       }
     });
@@ -210,7 +216,8 @@ class VpnEngine {
   Future<void> connect(VpnServer server, {bool isRetry = false}) async {
     if (!server.canConnect) {
       throw UnsupportedError(
-          '${server.protocol.label} ချိတ်ဆက်မှု ဒီ version မှာ မရသေးပါ');
+        '${server.protocol.label} ချိတ်ဆက်မှု ဒီ version မှာ မရသေးပါ',
+      );
     }
     // The user wants this connection — remember it for auto-reconnect.
     _wantConnected = true;

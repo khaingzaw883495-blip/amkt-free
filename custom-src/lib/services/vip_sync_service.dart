@@ -31,9 +31,7 @@ class VipSyncService {
           : '${expiresAt.year}-${expiresAt.month}-${expiresAt.day}';
       return VipSyncResult(
         store.hasVipAccess,
-        store.hasVipAccess
-            ? 'VIP သက်တမ်း $date အထိ'
-            : 'No active VIP',
+        store.hasVipAccess ? 'VIP သက်တမ်း $date အထိ' : 'No active VIP',
         expiresAt: expiresAt,
       );
     }
@@ -47,7 +45,10 @@ class VipSyncService {
           )
           .timeout(const Duration(seconds: 15));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return VipSyncResult(false, 'VIP status စစ်မရပါ (${response.statusCode})');
+        return VipSyncResult(
+          false,
+          'VIP status စစ်မရပါ (${response.statusCode})',
+        );
       }
       final data = jsonDecode(response.body);
       final active = _isActive(data);
@@ -59,13 +60,14 @@ class VipSyncService {
           : '${expiresAt.year}-${expiresAt.month}-${expiresAt.day}';
       return VipSyncResult(
         active,
-        active
-            ? 'VIP သက်တမ်း $date အထိ'
-            : 'No active VIP',
+        active ? 'VIP သက်တမ်း $date အထိ' : 'No active VIP',
         expiresAt: expiresAt,
       );
     } catch (_) {
-      return const VipSyncResult(false, 'VIP status စစ်ရာတွင် connection error ဖြစ်ပါသည်');
+      return const VipSyncResult(
+        false,
+        'VIP status စစ်ရာတွင် connection error ဖြစ်ပါသည်',
+      );
     }
   }
 

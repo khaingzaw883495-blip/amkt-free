@@ -6,14 +6,14 @@ enum VpnProtocol { vless, vmess, trojan, shadowsocks, openvpn, dnstt, slowdns }
 
 extension VpnProtocolLabel on VpnProtocol {
   String get label => switch (this) {
-        VpnProtocol.vless => 'VLESS',
-        VpnProtocol.vmess => 'VMess',
-        VpnProtocol.trojan => 'Trojan',
-        VpnProtocol.shadowsocks => 'Shadowsocks',
-        VpnProtocol.openvpn => 'OpenVPN',
-        VpnProtocol.dnstt => 'DNSTT',
-        VpnProtocol.slowdns => 'SlowDNS',
-      };
+    VpnProtocol.vless => 'VLESS',
+    VpnProtocol.vmess => 'VMess',
+    VpnProtocol.trojan => 'Trojan',
+    VpnProtocol.shadowsocks => 'Shadowsocks',
+    VpnProtocol.openvpn => 'OpenVPN',
+    VpnProtocol.dnstt => 'DNSTT',
+    VpnProtocol.slowdns => 'SlowDNS',
+  };
 }
 
 /// One server, parsed from a share link (vless://, vmess://, trojan://,
@@ -66,8 +66,7 @@ class VpnServer {
   bool get isDnsTunnel =>
       protocol == VpnProtocol.dnstt || protocol == VpnProtocol.slowdns;
 
-  bool get canConnect =>
-      !isDnsTunnel && protocol != VpnProtocol.openvpn;
+  bool get canConnect => !isDnsTunnel && protocol != VpnProtocol.openvpn;
 
   /// Country of this server, detected from its name (remark) first, then
   /// its address/hostname — the free-list names are written by Amkt herself
@@ -116,8 +115,7 @@ class VpnServer {
     final upper = text.toUpperCase();
     for (final entry in _countryWords.entries) {
       for (final word in entry.value) {
-        final re = RegExp(
-            '(^|[^A-Z0-9])${RegExp.escape(word)}(?=\$|[^A-Z])');
+        final re = RegExp('(^|[^A-Z0-9])${RegExp.escape(word)}(?=\$|[^A-Z])');
         if (re.hasMatch(upper)) return entry.key;
       }
     }
@@ -129,8 +127,7 @@ class VpnServer {
   String get countryFlag {
     final code = countryCode;
     if (code.isEmpty) return '🌐';
-    return String.fromCharCodes(
-        code.codeUnits.map((c) => 0x1F1E6 + c - 0x41));
+    return String.fromCharCodes(code.codeUnits.map((c) => 0x1F1E6 + c - 0x41));
   }
 
   /// Display name for [countryCode] ('USA', 'Singapore', ...).
@@ -175,42 +172,42 @@ class VpnServer {
   String get connectInput => rawLink ?? '';
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'protocol': protocol.name,
-        'name': name,
-        'address': address,
-        'port': port,
-        'uuid': uuid,
-        'password': password,
-        'username': username,
-        'method': method,
-        'rawLink': rawLink,
-        'subscriptionId': subscriptionId,
-        'payload': payload,
-        'proxyIp': proxyIp,
-        'proxyPort': proxyPort,
-        'pubKey': pubKey,
-        'ovpnConfig': ovpnConfig,
-      };
+    'id': id,
+    'protocol': protocol.name,
+    'name': name,
+    'address': address,
+    'port': port,
+    'uuid': uuid,
+    'password': password,
+    'username': username,
+    'method': method,
+    'rawLink': rawLink,
+    'subscriptionId': subscriptionId,
+    'payload': payload,
+    'proxyIp': proxyIp,
+    'proxyPort': proxyPort,
+    'pubKey': pubKey,
+    'ovpnConfig': ovpnConfig,
+  };
 
   factory VpnServer.fromJson(Map<String, dynamic> j) => VpnServer(
-        id: j['id'] as String,
-        protocol: VpnProtocol.values.byName(j['protocol'] as String),
-        name: j['name'] as String,
-        address: j['address'] as String,
-        port: (j['port'] as num).toInt(),
-        uuid: j['uuid'] as String?,
-        password: j['password'] as String?,
-        username: j['username'] as String?,
-        method: j['method'] as String?,
-        rawLink: j['rawLink'] as String?,
-        subscriptionId: j['subscriptionId'] as String,
-        payload: j['payload'] as String?,
-        proxyIp: j['proxyIp'] as String?,
-        proxyPort: (j['proxyPort'] as num?)?.toInt(),
-        pubKey: j['pubKey'] as String?,
-        ovpnConfig: j['ovpnConfig'] as String?,
-      );
+    id: j['id'] as String,
+    protocol: VpnProtocol.values.byName(j['protocol'] as String),
+    name: j['name'] as String,
+    address: j['address'] as String,
+    port: (j['port'] as num).toInt(),
+    uuid: j['uuid'] as String?,
+    password: j['password'] as String?,
+    username: j['username'] as String?,
+    method: j['method'] as String?,
+    rawLink: j['rawLink'] as String?,
+    subscriptionId: j['subscriptionId'] as String,
+    payload: j['payload'] as String?,
+    proxyIp: j['proxyIp'] as String?,
+    proxyPort: (j['proxyPort'] as num?)?.toInt(),
+    pubKey: j['pubKey'] as String?,
+    ovpnConfig: j['ovpnConfig'] as String?,
+  );
 
   /// A server added by the user (share link / .ovpn import)
   /// (DNSTT / SlowDNS tabs).
@@ -225,22 +222,25 @@ class VpnServer {
     String? proxyIp,
     int? proxyPort,
     String? pubKey,
-  }) =>
-      VpnServer(
-        id: _idFor(protocol, address, port,
-            '$username:$password:${DateTime.now().millisecondsSinceEpoch}'),
-        protocol: protocol,
-        name: name,
-        address: address,
-        port: port,
-        username: username,
-        password: password,
-        payload: payload,
-        proxyIp: proxyIp,
-        proxyPort: proxyPort,
-        pubKey: pubKey,
-        subscriptionId: 'manual',
-      );
+  }) => VpnServer(
+    id: _idFor(
+      protocol,
+      address,
+      port,
+      '$username:$password:${DateTime.now().millisecondsSinceEpoch}',
+    ),
+    protocol: protocol,
+    name: name,
+    address: address,
+    port: port,
+    username: username,
+    password: password,
+    payload: payload,
+    proxyIp: proxyIp,
+    proxyPort: proxyPort,
+    pubKey: pubKey,
+    subscriptionId: 'manual',
+  );
 
   /// A server imported from a .ovpn file. [ovpnConfig] is the whole file
   /// content; remote host/port are read from it for display.
@@ -262,8 +262,12 @@ class VpnServer {
       }
     }
     return VpnServer(
-      id: _idFor(VpnProtocol.openvpn, host, port,
-          '${ovpnConfig.hashCode}:${DateTime.now().millisecondsSinceEpoch}'),
+      id: _idFor(
+        VpnProtocol.openvpn,
+        host,
+        port,
+        '${ovpnConfig.hashCode}:${DateTime.now().millisecondsSinceEpoch}',
+      ),
       protocol: VpnProtocol.openvpn,
       name: name,
       address: host,
@@ -275,8 +279,12 @@ class VpnServer {
     );
   }
 
-  static String _idFor(VpnProtocol p, String address, int port, String secret) =>
-      '${p.name}-${address.hashCode.abs()}-$port-${secret.hashCode.abs()}';
+  static String _idFor(
+    VpnProtocol p,
+    String address,
+    int port,
+    String secret,
+  ) => '${p.name}-${address.hashCode.abs()}-$port-${secret.hashCode.abs()}';
 
   // ---------------------------------------------------------------- parsing
 
@@ -299,13 +307,17 @@ class VpnServer {
   }
 
   /// Parse one share link. Returns null when the line is not a known link.
-  static VpnServer? parseShareLink(String link, {required String subscriptionId}) {
+  static VpnServer? parseShareLink(
+    String link, {
+    required String subscriptionId,
+  }) {
     final line = link.trim();
     if (line.isEmpty || line.startsWith('#')) return null;
     try {
       if (line.startsWith('vless://')) return _parseVless(line, subscriptionId);
       if (line.startsWith('vmess://')) return _parseVmess(line, subscriptionId);
-      if (line.startsWith('trojan://')) return _parseTrojan(line, subscriptionId);
+      if (line.startsWith('trojan://'))
+        return _parseTrojan(line, subscriptionId);
       if (line.startsWith('ss://')) return _parseSs(line, subscriptionId);
     } catch (_) {
       return null;
@@ -332,8 +344,9 @@ class VpnServer {
   }
 
   static VpnServer _parseVmess(String line, String subId) {
-    final j = jsonDecode(_decodeBase64Loose(line.substring('vmess://'.length)))
-        as Map<String, dynamic>;
+    final j =
+        jsonDecode(_decodeBase64Loose(line.substring('vmess://'.length)))
+            as Map<String, dynamic>;
     final address = (j['add'] ?? '') as String;
     final port = int.tryParse('${j['port']}') ?? 0;
     final uuid = (j['id'] ?? '') as String;
@@ -419,15 +432,20 @@ class VpnServer {
 
   /// Parse a whole subscription file: plain lines of links, or the same
   /// list base64-encoded. Also accepts a JSON array of links.
-  static List<VpnServer> parseSubscriptionBody(String body,
-      {required String subscriptionId}) {
+  static List<VpnServer> parseSubscriptionBody(
+    String body, {
+    required String subscriptionId,
+  }) {
     var text = body.trim();
     if (text.isEmpty) return [];
     if (text.startsWith('[')) {
       try {
         final arr = jsonDecode(text) as List;
         return arr
-            .map((e) => parseShareLink(e.toString(), subscriptionId: subscriptionId))
+            .map(
+              (e) =>
+                  parseShareLink(e.toString(), subscriptionId: subscriptionId),
+            )
             .whereType<VpnServer>()
             .toList();
       } catch (_) {

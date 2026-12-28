@@ -37,11 +37,12 @@ class NoAdsCodeService {
   /// Validates [code] for this device. Returns the validation result.
   /// Never throws — every failure path returns valid: false.
   static Future<CodeValidation> validateCode(
-      AppStore store, String code) async {
+    AppStore store,
+    String code,
+  ) async {
     final clean = code.trim().toUpperCase();
     if (clean.isEmpty) {
-      return const CodeValidation(
-          valid: false, message: 'ကုတ် ထည့်ပါ');
+      return const CodeValidation(valid: false, message: 'ကုတ် ထည့်ပါ');
     }
     try {
       final deviceId = await store.getOrCreateDeviceId();
@@ -55,14 +56,18 @@ class NoAdsCodeService {
       // Empty body (HTTP 200 with no JSON) = invalid. Fail closed.
       if (res.body.trim().isEmpty) {
         return const CodeValidation(
-            valid: false, message: 'ကုတ် စစ်မရပါ — နောက်မှ ထပ်စမ်းပါ');
+          valid: false,
+          message: 'ကုတ် စစ်မရပါ — နောက်မှ ထပ်စမ်းပါ',
+        );
       }
       final Map<String, dynamic> j;
       try {
         j = jsonDecode(res.body) as Map<String, dynamic>;
       } catch (_) {
         return const CodeValidation(
-            valid: false, message: 'ကုတ် စစ်မရပါ — နောက်မှ ထပ်စမ်းပါ');
+          valid: false,
+          message: 'ကုတ် စစ်မရပါ — နောက်မှ ထပ်စမ်းပါ',
+        );
       }
       final valid = j['valid'] == true;
       DateTime? expiresAt;
@@ -73,26 +78,33 @@ class NoAdsCodeService {
       if (!valid) {
         final msg = (j['message'] as String?)?.trim();
         return CodeValidation(
-            valid: false,
-            message: msg != null && msg.isNotEmpty ? msg : 'ကုတ် မမှန်ပါ');
+          valid: false,
+          message: msg != null && msg.isNotEmpty ? msg : 'ကုတ် မမှန်ပါ',
+        );
       }
       // A "valid" answer without a usable expiry is not trusted.
       if (expiresAt == null || !expiresAt.isAfter(DateTime.now())) {
         return const CodeValidation(
-            valid: false, message: 'ကုတ် သက်တမ်း ကုန်နေပါပြီ');
+          valid: false,
+          message: 'ကုတ် သက်တမ်း ကုန်နေပါပြီ',
+        );
       }
       return CodeValidation(
-          valid: true, expiresAt: expiresAt, message: 'ကုတ် မှန်ပါတယ်');
+        valid: true,
+        expiresAt: expiresAt,
+        message: 'ကုတ် မှန်ပါတယ်',
+      );
     } catch (_) {
       return const CodeValidation(
-          valid: false, message: 'အင်တာနက် မရပါ — နောက်မှ ထပ်စမ်းပါ');
+        valid: false,
+        message: 'အင်တာနက် မရပါ — နောက်မှ ထပ်စမ်းပါ',
+      );
     }
   }
 
   /// Validates [code] and, when valid, stores it on the device.
   /// Returns the validation result (stored only when valid).
-  static Future<CodeValidation> redeemCode(
-      AppStore store, String code) async {
+  static Future<CodeValidation> redeemCode(AppStore store, String code) async {
     final result = await validateCode(store, code);
     if (result.valid) {
       await store.saveNoAdsCode(code, result.expiresAt);
@@ -124,9 +136,7 @@ class NoAdsCodeService {
       if (expRaw is String && expRaw.isNotEmpty) {
         expiresAt = DateTime.tryParse(expRaw);
       }
-      if (!valid ||
-          expiresAt == null ||
-          !expiresAt.isAfter(DateTime.now())) {
+      if (!valid || expiresAt == null || !expiresAt.isAfter(DateTime.now())) {
         await store.clearNoAdsCode();
       } else {
         // Refresh the stored expiry (the server is the source of truth).

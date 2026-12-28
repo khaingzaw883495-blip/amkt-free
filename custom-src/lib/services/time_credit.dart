@@ -56,7 +56,8 @@ class TimeCreditService {
   /// so the UI can show a live "Time Left" countdown.
   Stream<int> get remainingStream => _remainingCtrl.stream;
 
-  int get remainingSeconds => _prefs.getInt(_kRemaining) ?? initialCreditSeconds;
+  int get remainingSeconds =>
+      _prefs.getInt(_kRemaining) ?? initialCreditSeconds;
 
   Timer? _timer;
 
@@ -118,8 +119,7 @@ class TimeCreditService {
     }
     _timer = Timer.periodic(const Duration(seconds: 1), (_) async {
       final remaining = remainingSeconds - 1;
-      await _prefs.setInt(
-          _kRemaining, remaining < 0 ? 0 : remaining);
+      await _prefs.setInt(_kRemaining, remaining < 0 ? 0 : remaining);
       if (!_remainingCtrl.isClosed) {
         _remainingCtrl.add(remaining < 0 ? 0 : remaining);
       }

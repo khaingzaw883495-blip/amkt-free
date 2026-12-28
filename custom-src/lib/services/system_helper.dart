@@ -9,8 +9,9 @@ class SystemHelper {
   /// True when Android battery optimization is disabled for AMKT VPN.
   static Future<bool> isIgnoringBatteryOptimizations() async {
     try {
-      final res =
-          await _channel.invokeMethod<bool>('isIgnoringBatteryOptimizations');
+      final res = await _channel.invokeMethod<bool>(
+        'isIgnoringBatteryOptimizations',
+      );
       return res ?? false;
     } catch (_) {
       return false;
@@ -20,12 +21,12 @@ class SystemHelper {
   /// Opens Android's battery optimization exemption dialog/settings.
   static Future<bool> requestIgnoreBatteryOptimizations() async {
     try {
-      final res = await _channel
-          .invokeMethod<bool>('requestIgnoreBatteryOptimizations');
+      final res = await _channel.invokeMethod<bool>(
+        'requestIgnoreBatteryOptimizations',
+      );
       return res ?? false;
     } catch (_) {
       return false;
     }
   }
-
 }

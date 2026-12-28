@@ -21,10 +21,9 @@ import '../services/ad_config.dart';
 ///   loadDataWithBaseURL semantics: `loadHtmlString(html, baseUrl: <ad
 ///   network origin>)`. The script only renders when it runs with its
 ///   own network as the base URL.
-/// - Image fallback branch: when the script fails to load (or no script
-///   is configured), the app shows the remote banner image from ads.json
-///   (banner_image_url + title + tap link) instead. When that is absent
-///   too, the slot collapses to nothing rather than an empty box.
+/// - When the script fails to load, the slot collapses to nothing. The
+///   configured Own Ad is intentionally kept in its dedicated top-of-home
+///   slot and must not appear inside the server picker ad slot.
 class AdBanner extends StatefulWidget {
   const AdBanner({super.key});
 
@@ -59,6 +58,13 @@ class _AdBannerState extends State<AdBanner> {
           onPageFinished: (_) {
             _fallbackTimer?.cancel();
             if (mounted) setState(() => _loaded = true);
+            // A WebView can finish loading successfully while the ad
+            // network returns an empty page. Give the script a few seconds
+            // to create its iframe, then use the configured image fallback
+            // instead of leaving a blank slot.
+            _fallbackTimer = Timer(const Duration(seconds: 6), () {
+              unawaited(_checkForRenderedIframe());
+            });
           },
           onWebResourceError: (_) {
             _fallbackTimer?.cancel();
@@ -74,6 +80,21 @@ class _AdBannerState extends State<AdBanner> {
     });
   }
 
+  Future<void> _checkForRenderedIframe() async {
+    if (!mounted || _scriptFailed || _controller == null) return;
+    try {
+      final result = await _controller!.runJavaScriptReturningResult(
+        "document.querySelectorAll('iframe').length",
+      );
+      final count =
+          int.tryParse(RegExp(r'\d+').firstMatch('$result')?.group(0) ?? '0') ??
+          0;
+      if (count == 0 && mounted) setState(() => _scriptFailed = true);
+    } catch (_) {
+      if (mounted) setState(() => _scriptFailed = true);
+    }
+  }
+
   @override
   void dispose() {
     _fallbackTimer?.cancel();
@@ -82,13 +103,8 @@ class _AdBannerState extends State<AdBanner> {
 
   @override
   Widget build(BuildContext context) {
-    final cfg = AdConfigService.current;
     if (_scriptFailed) {
-      final imageUrl = cfg.bannerImageUrl;
-      if (imageUrl == null || imageUrl.isEmpty) {
-        return const SizedBox.shrink();
-      }
-      return _imageFallback(cfg, imageUrl);
+      return const SizedBox.shrink();
     }
     final controller = _controller;
     if (controller == null) return const SizedBox.shrink();
@@ -101,49 +117,6 @@ class _AdBannerState extends State<AdBanner> {
       ),
       clipBehavior: Clip.antiAlias,
       child: WebViewWidget(controller: controller),
-    );
-  }
-
-  Widget _imageFallback(AdConfig cfg, String imageUrl) {
-    final link = cfg.bannerImageLink ?? cfg.adLink;
-    final title = cfg.bannerImageTitle;
-    return InkWell(
-      onTap: () =>
-          launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication),
-      child: Container(
-        width: 320,
-        height: 50,
-        decoration: BoxDecoration(
-          color: Colors.white10,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.network(
-              imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
-            if (title != null && title.isNotEmpty)
-              Align(
-                alignment: Alignment.bottomLeft,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  color: Colors.black54,
-                  child: Text(
-                    title,
-                    style: const TextStyle(fontSize: 11, color: Colors.white),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

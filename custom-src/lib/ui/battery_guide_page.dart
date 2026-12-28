@@ -53,9 +53,7 @@ class _BatteryGuidePageState extends State<BatteryGuidePage>
     final ignoring = _ignoring == true;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Battery Optimization လမ်းညွှန်'),
-      ),
+      appBar: AppBar(title: const Text('Battery Optimization လမ်းညွှန်')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

@@ -14,7 +14,8 @@ class NotificationService {
 
   static const String pushChannelId = 'amkt_push';
   static const String _pushChannelName = 'သတင်းနှင့် အသိပေးချက်';
-  static const String _pushChannelDesc = 'AMKT VPN မှ ပေးပို့သော အသိပေးချက်များ';
+  static const String _pushChannelDesc =
+      'AMKT VPN မှ ပေးပို့သော အသိပေးချက်များ';
 
   static bool _initialized = false;
   static bool _available = false;
@@ -31,8 +32,10 @@ class NotificationService {
       const android = AndroidInitializationSettings('ic_vpn');
       const settings = InitializationSettings(android: android);
       await _plugin.initialize(settings: settings);
-      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final androidPlugin = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       await androidPlugin?.createNotificationChannel(
         const AndroidNotificationChannel(
           _channelId,
@@ -86,8 +89,10 @@ class NotificationService {
   static Future<bool> requestPermission() async {
     await init();
     if (!_available) return false;
-    final android = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     if (android == null) return false;
     try {
       final granted = await android.requestNotificationsPermission() ?? false;
@@ -106,7 +111,12 @@ class NotificationService {
     await init();
     if (!_available) return;
     final reminderDay = DateTime(
-        expireAt.year, expireAt.month, expireAt.day - 3, 9, 0);
+      expireAt.year,
+      expireAt.month,
+      expireAt.day - 3,
+      9,
+      0,
+    );
     if (!reminderDay.isAfter(DateTime.now())) return;
     final when = tz.TZDateTime.from(reminderDay, tz.local);
     await _plugin.zonedSchedule(

@@ -22,11 +22,11 @@ class AppUpdateInfo {
   });
 
   factory AppUpdateInfo.fromJson(Map<String, dynamic> j) => AppUpdateInfo(
-        version: (j['version'] as String? ?? '').trim(),
-        versionCode: (j['version_code'] as num?)?.toInt() ?? 0,
-        apkUrl: (j['apk_url'] as String? ?? '').trim(),
-        notes: (j['notes'] as String? ?? '').trim(),
-      );
+    version: (j['version'] as String? ?? '').trim(),
+    versionCode: (j['version_code'] as num?)?.toInt() ?? 0,
+    apkUrl: (j['apk_url'] as String? ?? '').trim(),
+    notes: (j['notes'] as String? ?? '').trim(),
+  );
 }
 
 /// In-app update: silent version check on app start, in-app APK download,
@@ -40,12 +40,15 @@ class AppUpdateService {
   static Future<AppUpdateInfo?> checkForUpdate() async {
     try {
       final res = await http
-          .get(Uri.parse(AmktConfig.updateJsonUrl),
-              headers: {'User-Agent': 'AmktVPN/1.0'})
+          .get(
+            Uri.parse(AmktConfig.updateJsonUrl),
+            headers: {'User-Agent': 'AmktVPN/1.0'},
+          )
           .timeout(const Duration(seconds: 10));
       if (res.statusCode != 200) return null;
-      final info =
-          AppUpdateInfo.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+      final info = AppUpdateInfo.fromJson(
+        jsonDecode(res.body) as Map<String, dynamic>,
+      );
       if (info.versionCode > AmktConfig.currentVersionCode &&
           info.apkUrl.isNotEmpty) {
         return info;

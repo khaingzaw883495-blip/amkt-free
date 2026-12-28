@@ -38,6 +38,9 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
+  String _tr(AppStore store, String my, String en) =>
+      store.languageCode == 'en' ? en : my;
+
   AppStore? _store;
   TimeCreditService? _timeCredit;
   bool _loading = true;
@@ -541,12 +544,7 @@ class _MainScreenState extends State<MainScreen> {
     if (engine.isConnected || engine.state == VpnState.connecting) {
       // Same server already active — nothing to do.
       if (engine.currentServer?.id == server.id) return;
-      final canInstantSwitch = store.hasPaidAccess || store.hidesAdsFor(server);
-      if (!canInstantSwitch) {
-        _snack('အရင် Disconnect လုပ်ပါ');
-        return;
-      }
-      // VIP instant server switch!
+      // Free and VIP users can switch servers immediately while connected.
       await _finalizeSession();
       await store.setSelectedServerId(server.id);
       if (mounted) setState(() {});
@@ -580,10 +578,10 @@ class _MainScreenState extends State<MainScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Buy Premium'),
-        content: ValueListenableBuilder<String>(
-          valueListenable: PriceService.display,
-          builder: (context, price, _) => Text(
-            'Premium Servers — $price\n\n• ကြော်ငြာ မပေါ်ဘူး\n• ၇ စက္ကန့် မစောင့်ရဘူး\n• VIP Server တွေ တန်းချိန်းသုံးနိုင်တယ်',
+        content: ValueListenableBuilder<List<PricePlan>>(
+          valueListenable: PriceService.plans,
+          builder: (context, plans, _) => Text(
+            '${plans.map((plan) => '• ${plan.displayLineFor(_store?.languageCode ?? 'my')}').join('\n')}\n\n• ကြော်ငြာ မပေါ်ဘူး\n• ၇ စက္ကန့် မစောင့်ရဘူး\n• VIP Server တွေ တန်းချိန်းသုံးနိုင်တယ်',
           ),
         ),
         actions: [
@@ -863,12 +861,14 @@ class _MainScreenState extends State<MainScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       children: [
+        const Center(child: OwnAdBanner()),
+        const SizedBox(height: 12),
         _buildStatusSection(store),
         const SizedBox(height: 14),
         _buildServerSelectorCard(store),
         const SizedBox(height: 12),
         if (!store.hasPaidAccess) ...[
-          const Center(child: LargeAdsterraBanner()),
+          const Center(child: OwnAdBanner()),
           const SizedBox(height: 12),
         ],
         _buildPlanInfoCard(store),
@@ -878,7 +878,6 @@ class _MainScreenState extends State<MainScreen> {
           _buildTimeLeftCard(),
         ],
         const SizedBox(height: 14),
-        _buildBannerSlot(store),
       ],
     );
   }
@@ -1048,7 +1047,7 @@ class _MainScreenState extends State<MainScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                'ဆာဗာစစ်နေတယ်…',
+                _tr(_store!, 'ဆာဗာစစ်နေတယ်…', 'Checking server…'),
                 style: TextStyle(color: muted, fontSize: 12),
               ),
             ] else if (_ipInfo != null) ...[
@@ -1067,7 +1066,7 @@ class _MainScreenState extends State<MainScreen> {
               Icon(Icons.public, size: 14, color: muted),
               const SizedBox(width: 6),
               Text(
-                'နိုင်ငံစစ်မယ်',
+                _tr(_store!, 'နိုင်ငံစစ်မယ်', 'Check location'),
                 style: TextStyle(color: muted, fontSize: 12),
               ),
             ],
@@ -1126,15 +1125,19 @@ class _MainScreenState extends State<MainScreen> {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'ဆာဗာ ရွေးပါ',
+                          Text(
+                            _tr(store, 'ဆာဗာ ရွေးပါ', 'Select a server'),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
                             ),
                           ),
                           Text(
-                            'နိုင်ငံနဲ့ ဆာဗာ ရွေးရန် ဒီနေရာကို နှိပ်ပါ',
+                            _tr(
+                              store,
+                              'နိုင်ငံနဲ့ ဆာဗာ ရွေးရန် ဒီနေရာကို နှိပ်ပါ',
+                              'Tap here to choose a country and server',
+                            ),
                             style: TextStyle(color: muted, fontSize: 12),
                           ),
                         ],
@@ -1158,8 +1161,8 @@ class _MainScreenState extends State<MainScreen> {
                   children: [
                     Text(
                       store.hasPaidAccess && VpnEngine.instance.isConnected
-                          ? 'တန်းချိန်း'
-                          : 'ပြောင်းမယ်',
+                          ? _tr(store, 'တန်းချိန်း', 'Switch instantly')
+                          : _tr(store, 'ပြောင်းမယ်', 'Change'),
                       style: TextStyle(
                         color: accent,
                         fontSize: 12,
@@ -1221,8 +1224,16 @@ class _MainScreenState extends State<MainScreen> {
                   const SizedBox(width: 8),
                   Text(
                     vipExpiry != null
-                        ? 'VIP / Subscription အချက်အလက်'
-                        : 'Subscription လက်ကျန်',
+                        ? _tr(
+                            store,
+                            'VIP / Subscription အချက်အလက်',
+                            'VIP / Subscription info',
+                          )
+                        : _tr(
+                            store,
+                            'Subscription လက်ကျန်',
+                            'Subscription remaining',
+                          ),
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -1239,7 +1250,7 @@ class _MainScreenState extends State<MainScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'ကျန်ရှိ GB',
+                            _tr(store, 'ကျန်ရှိ GB', 'Remaining GB'),
                             style: TextStyle(color: muted, fontSize: 11),
                           ),
                           const SizedBox(height: 2),
@@ -1259,13 +1270,13 @@ class _MainScreenState extends State<MainScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'သက်တမ်းကုန်ရက်',
+                            _tr(store, 'သက်တမ်းကုန်ရက်', 'Expiry date'),
                             style: TextStyle(color: muted, fontSize: 11),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '${expireAt.year}-${expireAt.month.toString().padLeft(2, '0')}-${expireAt.day.toString().padLeft(2, '0')}'
-                            '${daysLeft != null && daysLeft >= 0 ? ' ($daysLeft ရက်)' : ''}',
+                            '${daysLeft != null && daysLeft >= 0 ? _tr(store, ' ($daysLeft ရက်)', ' ($daysLeft days)') : ''}',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
@@ -1319,7 +1330,7 @@ class _MainScreenState extends State<MainScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'စုစုပေါင်း သုံးစွဲမှု',
+                    _tr(store, 'စုစုပေါင်း သုံးစွဲမှု', 'Total usage'),
                     style: TextStyle(color: muted, fontSize: 11),
                   ),
                   Text(
@@ -1388,26 +1399,6 @@ class _MainScreenState extends State<MainScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildBannerSlot(AppStore store) {
-    final isBuyer = store.hasPaidAccess;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(0, 6, 0, 8),
-      color: isDark ? Colors.black.withValues(alpha: 0.25) : Colors.transparent,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!isBuyer) ...[
-            const Center(child: AdBanner()),
-            const SizedBox(height: 8),
-          ],
-          const Center(child: OwnAdBanner()),
-        ],
       ),
     );
   }
@@ -1518,6 +1509,9 @@ class _ServerPickerSheet extends StatefulWidget {
 }
 
 class _ServerPickerSheetState extends State<_ServerPickerSheet> {
+  String _tr(String my, String en) =>
+      widget.store.languageCode == 'en' ? en : my;
+
   final _searchCtrl = TextEditingController();
   String _query = '';
   final Set<String> _expandedGroups = {};
@@ -1595,9 +1589,9 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'ဆာဗာ ရွေးချယ်ရန်',
+                      _tr('ဆာဗာ ရွေးချယ်ရန်', 'Choose a server'),
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -1614,8 +1608,8 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                         color: Colors.amber.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Text(
-                        'VIP တန်းချိန်းရတယ်',
+                      child: Text(
+                        _tr('VIP တန်းချိန်းရတယ်', 'VIP instant switching'),
                         style: TextStyle(
                           fontSize: 11,
                           color: Colors.amber,
@@ -1634,7 +1628,10 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                 onChanged: (v) => setState(() => _query = v.trim()),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search, size: 20),
-                  hintText: 'ဆာဗာ နာမည် / နိုင်ငံ ရှာရန်…',
+                  hintText: _tr(
+                    'ဆာဗာ နာမည် / နိုင်ငံ ရှာရန်…',
+                    'Search server name / country…',
+                  ),
                   isDense: true,
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
@@ -1657,7 +1654,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                     child: OutlinedButton.icon(
                       onPressed: _localRefreshing ? null : widget.onPickFastest,
                       icon: const Icon(Icons.bolt, size: 18),
-                      label: const Text('အမြန်ဆုံး ရွေးမယ်'),
+                      label: Text(_tr('အမြန်ဆုံး ရွေးမယ်', 'Choose fastest')),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1682,7 +1679,11 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                               ),
                             )
                           : const Icon(Icons.refresh, size: 18),
-                      label: Text(_localRefreshing ? 'ဆွဲနေတယ်…' : 'Update'),
+                      label: Text(
+                        _localRefreshing
+                            ? _tr('ဆွဲနေတယ်…', 'Refreshing…')
+                            : 'Update',
+                      ),
                     ),
                   ),
                 ],
@@ -1696,7 +1697,12 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
                 children: [
                   // Frequent servers on top (Feature 6)
                   if (frequent.isNotEmpty) ...[
-                    _sectionHeader('🔥 မကြာခဏ သုံးတဲ့ ဆာဗာများ'),
+                    _sectionHeader(
+                      _tr(
+                        '🔥 မကြာခဏ သုံးတဲ့ ဆာဗာများ',
+                        '🔥 Frequently used servers',
+                      ),
+                    ),
                     Card(
                       elevation: 0,
                       margin: const EdgeInsets.only(bottom: 12),
@@ -1741,9 +1747,12 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _sectionHeader('⭐ Premium Servers'),
+            _sectionHeader(_tr('⭐ Premium Servers', '⭐ Premium Servers')),
             Text(
-              'Premium server မရှိသေးပါ — @amktvpn ကို ဆက်သွယ်ပါ',
+              _tr(
+                'Premium server မရှိသေးပါ — @amktvpn ကို ဆက်သွယ်ပါ',
+                'No premium servers yet — contact @amktvpn',
+              ),
               style: TextStyle(color: muted, fontSize: 13),
             ),
           ],
@@ -1752,7 +1761,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeader('⭐ Premium Servers'),
+          _sectionHeader(_tr('⭐ Premium Servers', '⭐ Premium Servers')),
           _sectionGroups(store, AppStore.buyerSubId, buyerServers),
         ],
       );
@@ -1761,7 +1770,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionHeader('⭐ Premium Servers'),
+        _sectionHeader(_tr('⭐ Premium Servers', '⭐ Premium Servers')),
         Card(
           elevation: 0,
           child: ListTile(
@@ -1808,7 +1817,10 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 6),
             child: Text(
-              'ကိုယ့် subscription — ကြော်ငြာ မပေါ်ဘူး',
+              _tr(
+                'ကိုယ့် subscription — ကြော်ငြာ မပေါ်ဘူး',
+                'Your subscription — ads are disabled',
+              ),
               style: TextStyle(color: muted, fontSize: 12),
             ),
           ),
@@ -1818,7 +1830,9 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
       children.add(const SizedBox(height: 8));
     }
     if (manual.isNotEmpty) {
-      children.add(_sectionHeader('✏️ ကိုယ်တိုင် ဆာဗာ'));
+      children.add(
+        _sectionHeader(_tr('✏️ ကိုယ်တိုင် ဆာဗာ', '✏️ Custom servers')),
+      );
       children.add(_sectionGroups(store, AppStore.manualSubId, manual));
     }
     if (children.isEmpty) return const SizedBox.shrink();
@@ -1836,18 +1850,25 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeader('🌐 Free Servers'),
+          _sectionHeader(_tr('🌐 Free Servers', '🌐 Free Servers')),
+          _freeServersAd(store),
           Card(
             elevation: 0,
             child: ListTile(
               title: Text(
                 _query.isNotEmpty
-                    ? '"$_query" နဲ့ ကိုက်ညီတဲ့ ဆာဗာ မတွေ့ပါ'
-                    : 'Server မရှိသေးပါ',
+                    ? _tr(
+                        '"$_query" နဲ့ ကိုက်ညီတဲ့ ဆာဗာ မတွေ့ပါ',
+                        'No servers match "$_query"',
+                      )
+                    : _tr('Server မရှိသေးပါ', 'No servers yet'),
               ),
               subtitle: _query.isEmpty
                   ? Text(
-                      'Update နှိပ်ပြီး server ဆွဲပါ',
+                      _tr(
+                        'Update နှိပ်ပြီး server ဆွဲပါ',
+                        'Tap Update to load servers',
+                      ),
                       style: TextStyle(color: muted, fontSize: 12),
                     )
                   : null,
@@ -1859,9 +1880,19 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionHeader('🌐 Free Servers'),
+        _sectionHeader(_tr('🌐 Free Servers', '🌐 Free Servers')),
+        _freeServersAd(store),
         _sectionGroups(store, AppStore.freeSubId, servers),
       ],
+    );
+  }
+
+  Widget _freeServersAd(AppStore store) {
+    if (store.hasPaidAccess || _query.isNotEmpty)
+      return const SizedBox.shrink();
+    return const Padding(
+      padding: EdgeInsets.only(bottom: 12),
+      child: Center(child: OwnAdBanner()),
     );
   }
 
@@ -1976,7 +2007,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
             ),
             subtitle: Text(
               '${group.length} server${group.length == 1 ? '' : 's'}'
-              '${groupHasConnected ? ' • ချိတ်ထားတယ်' : ''}',
+              '${groupHasConnected ? _tr(' • ချိတ်ထားတယ်', ' • Connected') : ''}',
               style: TextStyle(color: muted, fontSize: 12),
             ),
             trailing: Row(
@@ -2020,14 +2051,16 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
         : 0;
     final offColor = isDark ? Colors.white24 : Colors.black12;
     final status = ping == null
-        ? (_pinging ? 'စစ်နေတယ်…' : 'Ping မရသေးပါ')
+        ? (_pinging
+              ? _tr('စစ်နေတယ်…', 'Checking…')
+              : _tr('Ping မရသေးပါ', 'No ping yet'))
         : ping <= 100
         ? 'Fast'
         : ping <= 200
         ? 'Normal'
         : ping <= 350
         ? 'Slow'
-        : 'Ping မရသေးပါ';
+        : _tr('Ping မရသေးပါ', 'No ping yet');
     final statusColor = ping == null
         ? (_pinging ? muted : Colors.red)
         : ping > 350
@@ -2056,7 +2089,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
       subtitle: Text(
         '${showCountryFlag ? '${server.countryName} • ' : ''}'
         '${server.protocol.label}'
-        '${server.canConnect ? '' : ' — မကြာမီ'}'
+        '${server.canConnect ? '' : _tr(' — မကြာမီ', ' — Coming soon')}'
         ' • $status${ping != null ? ' ($ping ms)' : ''}',
         style: TextStyle(color: muted, fontSize: 12),
       ),

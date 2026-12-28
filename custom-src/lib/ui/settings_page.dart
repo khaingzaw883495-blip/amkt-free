@@ -37,7 +37,7 @@ class SettingsTab extends StatefulWidget {
 
 class _SettingsTabState extends State<SettingsTab> {
   AppStore get _store => widget.store;
-  String _tr(String my, String en) => my;
+  String _tr(String my, String en) => _store.languageCode == 'en' ? en : my;
 
   bool _syncBusy = false;
   bool _referralBusy = false;
@@ -69,6 +69,11 @@ class _SettingsTabState extends State<SettingsTab> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _setLanguage(String code) async {
+    await _store.setLanguageCode(code);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _syncVip() async {
     if (!mounted) return;
     setState(() => _syncBusy = true);
@@ -79,7 +84,12 @@ class _SettingsTabState extends State<SettingsTab> {
     }
     await FcmService.syncTierTopic(isPaid: _store.hasPaidAccess);
     setState(() => _syncBusy = false);
-    _snack(result.message);
+    _snack(
+      _tr(
+        result.message,
+        result.active ? 'VIP status synced' : 'No active VIP found',
+      ),
+    );
     widget.onNoAdsChanged?.call();
     setState(() {});
   }
@@ -97,7 +107,7 @@ class _SettingsTabState extends State<SettingsTab> {
   Future<void> _validateReferral() async {
     final code = _referralCodeController.text.trim();
     if (code.isEmpty) {
-      _snack('Referral code ထည့်ပါ');
+      _snack(_tr('Referral code ထည့်ပါ', 'Enter a referral code'));
       return;
     }
     setState(() => _referralBusy = true);
@@ -111,13 +121,24 @@ class _SettingsTabState extends State<SettingsTab> {
         _referralCodeController.clear();
         _snack(
           data.ok
-              ? (data.message ??
-                    'Referral code လက်ခံပြီးပါပြီ။ VIP ဝယ်ပြီးရင် မိတ်ဆွေကို VIP 3 ရက် ရပါမယ်။')
-              : (data.message ?? 'Referral code မမှန်ပါ'),
+              ? (_store.languageCode == 'en'
+                    ? 'Referral code accepted. The reward is applied after a VIP purchase.'
+                    : (data.message ??
+                          'Referral code လက်ခံပြီးပါပြီ။ VIP ဝယ်ပြီးရင် မိတ်ဆွေကို VIP 3 ရက် ရပါမယ်။'))
+              : (_store.languageCode == 'en'
+                    ? 'Invalid referral code'
+                    : (data.message ?? 'Referral code မမှန်ပါ')),
         );
       }
     } catch (_) {
-      if (mounted) _snack('Referral code စစ်မရပါ။ Internet ပြန်စစ်ပါ။');
+      if (mounted) {
+        _snack(
+          _tr(
+            'Referral code စစ်မရပါ။ Internet ပြန်စစ်ပါ။',
+            'Could not validate referral code. Check your internet connection.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _referralBusy = false);
     }
@@ -130,7 +151,14 @@ class _SettingsTabState extends State<SettingsTab> {
       final data = await ReferralService.status(deviceId);
       if (mounted) setState(() => _referral = data);
     } catch (_) {
-      if (mounted) _snack('Referral status ဖတ်မရပါ။ Internet ပြန်စစ်ပါ။');
+      if (mounted) {
+        _snack(
+          _tr(
+            'Referral status ဖတ်မရပါ။ Internet ပြန်စစ်ပါ။',
+            'Could not load referral status. Check your internet connection.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _referralBusy = false);
     }
@@ -140,14 +168,19 @@ class _SettingsTabState extends State<SettingsTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('ဒေတာ သုံးစွဲမှု Reset လုပ်မလား?'),
-        content: const Text(
-          'စုစုပေါင်း ဒေတာသုံးစွဲမှု မှတ်တမ်းကို 0 ပြန်ချပါမယ်။',
+        title: Text(
+          _tr('ဒေတာ သုံးစွဲမှု Reset လုပ်မလား?', 'Reset data usage?'),
+        ),
+        content: Text(
+          _tr(
+            'စုစုပေါင်း ဒေတာသုံးစွဲမှု မှတ်တမ်းကို 0 ပြန်ချပါမယ်။',
+            'Total data usage history will be reset to 0.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('မလုပ်ဘူး'),
+            child: Text(_tr('မလုပ်ဘူး', 'Cancel')),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(context).pop(true),
@@ -161,7 +194,7 @@ class _SettingsTabState extends State<SettingsTab> {
       widget.onDataUsageReset?.call();
       if (mounted) {
         setState(() {});
-        _snack('ဒေတာ သုံးစွဲမှု Reset လုပ်ပြီးပြီ');
+        _snack(_tr('ဒေတာ သုံးစွဲမှု Reset လုပ်ပြီးပြီ', 'Data usage reset'));
       }
     }
   }
@@ -184,15 +217,15 @@ class _SettingsTabState extends State<SettingsTab> {
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
         ),
         const SizedBox(height: 16),
-        const Text(
-          'Account & VIP',
+        Text(
+          _tr('Account & VIP', 'Account & VIP'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 6),
         OutlinedButton.icon(
           onPressed: widget.onCheckForUpdate,
           icon: const Icon(Icons.system_update),
-          label: const Text('အပ်ဒိတ် စစ်မယ်'),
+          label: Text(_tr('အပ်ဒိတ် စစ်မယ်', 'Check for updates')),
         ),
         const SizedBox(height: 8),
         FutureBuilder<String>(
@@ -205,7 +238,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 leading: const Icon(Icons.phone_android),
                 title: Text(_tr('Device ID', 'Device ID')),
                 subtitle: Text(
-                  id ?? 'ဖတ်နေတယ်…',
+                  id ?? _tr('ဖတ်နေတယ်…', 'Loading…'),
                   style: TextStyle(color: muted, fontSize: 12),
                 ),
                 trailing: id == null
@@ -287,7 +320,10 @@ class _SettingsTabState extends State<SettingsTab> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'မိတ်ဆွေဖိတ်ပြီး VIP ရယူရန်',
+                        _tr(
+                          'မိတ်ဆွေဖိတ်ပြီး VIP ရယူရန်',
+                          'Invite friends and earn VIP',
+                        ),
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
@@ -323,10 +359,17 @@ class _SettingsTabState extends State<SettingsTab> {
                           await Clipboard.setData(
                             ClipboardData(text: _referral!.code),
                           );
-                          if (mounted) _snack('Referral code ကူးပြီးပြီ');
+                          if (mounted) {
+                            _snack(
+                              _tr(
+                                'Referral code ကူးပြီးပြီ',
+                                'Referral code copied',
+                              ),
+                            );
+                          }
                         },
                         icon: const Icon(Icons.copy, size: 16),
-                        label: const Text('ကူးရန်'),
+                        label: Text(_tr('ကူးရန်', 'Copy')),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => launchUrl(
@@ -342,19 +385,27 @@ class _SettingsTabState extends State<SettingsTab> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'ဖိတ်ထားသူ: ${_referral!.verifiedBuyers} ယောက် · ရပြီးသား: ${_referral!.rewardDaysEarned} ရက်',
+                    _tr(
+                      'ဖိတ်ထားသူ: ${_referral!.verifiedBuyers} ယောက် · ရပြီးသား: ${_referral!.rewardDaysEarned} ရက်',
+                      'Verified buyers: ${_referral!.verifiedBuyers} · Reward earned: ${_referral!.rewardDaysEarned} days',
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: muted, fontSize: 12),
                   ),
                 ] else
                   Text(
-                    _referral?.message ?? 'Referral code ဖတ်နေတယ်…',
+                    _store.languageCode == 'en'
+                        ? 'Loading referral code…'
+                        : (_referral?.message ?? 'Referral code ဖတ်နေတယ်…'),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: muted, fontSize: 12),
                   ),
                 const SizedBox(height: 8),
                 Text(
-                  'မိတ်ဆွေတစ်ယောက် VIP ဝယ်တိုင်း VIP 3 ရက် အခမဲ့ ရပါမယ်။',
+                  _tr(
+                    'မိတ်ဆွေတစ်ယောက် VIP ဝယ်တိုင်း VIP 3 ရက် အခမဲ့ ရပါမယ်။',
+                    'Earn 3 free VIP days whenever a friend buys VIP with your code.',
+                  ),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: muted, fontSize: 12),
                 ),
@@ -362,8 +413,11 @@ class _SettingsTabState extends State<SettingsTab> {
                 TextField(
                   controller: _referralCodeController,
                   textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    labelText: 'မိတ်ဆွေရဲ့ Referral code ထည့်ရန်',
+                  decoration: InputDecoration(
+                    labelText: _tr(
+                      'မိတ်ဆွေရဲ့ Referral code ထည့်ရန်',
+                      'Enter a friend\'s referral code',
+                    ),
                     hintText: 'AMKTXXXXXXXX',
                     border: OutlineInputBorder(),
                   ),
@@ -373,7 +427,9 @@ class _SettingsTabState extends State<SettingsTab> {
                   onPressed: _referralBusy ? null : _validateReferral,
                   icon: const Icon(Icons.verified_outlined),
                   label: Text(
-                    _referralBusy ? 'စစ်နေတယ်…' : 'Referral code စစ်မယ်',
+                    _referralBusy
+                        ? _tr('စစ်နေတယ်…', 'Checking…')
+                        : _tr('Referral code စစ်မယ်', 'Validate referral code'),
                   ),
                 ),
               ],
@@ -381,8 +437,8 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Privacy & Support',
+        Text(
+          _tr('Privacy & Support', 'Privacy & Support'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 6),
@@ -407,8 +463,8 @@ class _SettingsTabState extends State<SettingsTab> {
         ),
         const SizedBox(height: 24),
         // ---- Connection & Tools ----
-        const Text(
-          'Connection & Tools',
+        Text(
+          _tr('Connection & Tools', 'Connection & Tools'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 6),
@@ -418,7 +474,9 @@ class _SettingsTabState extends State<SettingsTab> {
             children: [
               ListTile(
                 leading: const Icon(Icons.data_usage),
-                title: const Text('ဒေတာ သုံးစွဲမှု စုစုပေါင်း'),
+                title: Text(
+                  _tr('ဒေတာ သုံးစွဲမှု စုစုပေါင်း', 'Total data usage'),
+                ),
                 subtitle: Text(
                   _fmtBytes(store.totalDataBytes),
                   style: TextStyle(color: muted, fontSize: 13),
@@ -431,9 +489,12 @@ class _SettingsTabState extends State<SettingsTab> {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.history),
-                title: const Text('ချိတ်ဆက်မှု မှတ်တမ်း'),
+                title: Text(_tr('ချိတ်ဆက်မှု မှတ်တမ်း', 'Connection history')),
                 subtitle: Text(
-                  'ချိတ်ဆက်ခဲ့တဲ့ ဆာဗာနဲ့ အချိန် မှတ်တမ်းများ (${store.connectionHistory.length})',
+                  _tr(
+                    'ချိတ်ဆက်ခဲ့တဲ့ ဆာဗာနဲ့ အချိန် မှတ်တမ်းများ (${store.connectionHistory.length})',
+                    'Connected servers and times (${store.connectionHistory.length})',
+                  ),
                   style: TextStyle(color: muted, fontSize: 12),
                 ),
                 trailing: const Icon(Icons.chevron_right),
@@ -449,9 +510,17 @@ class _SettingsTabState extends State<SettingsTab> {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.battery_saver),
-                title: const Text('Battery Optimization လမ်းညွှန်'),
+                title: Text(
+                  _tr(
+                    'Battery Optimization လမ်းညွှန်',
+                    'Battery optimization guide',
+                  ),
+                ),
                 subtitle: Text(
-                  'Screen ပိတ်ချိန် VPN မပြုတ်အောင် ချိန်ညှိနည်း',
+                  _tr(
+                    'Screen ပိတ်ချိန် VPN မပြုတ်အောင် ချိန်ညှိနည်း',
+                    'Keep VPN connected when the screen is off',
+                  ),
                   style: TextStyle(color: muted, fontSize: 12),
                 ),
                 trailing: const Icon(Icons.chevron_right),
@@ -465,9 +534,35 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 24),
+        // ---- language ----
+        Text(
+          _tr('ဘာသာစကား', 'Language'),
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        const SizedBox(height: 6),
+        Card(
+          elevation: 0,
+          child: RadioGroup<String>(
+            groupValue: store.languageCode,
+            onChanged: (v) => v != null ? _setLanguage(v) : null,
+            child: Column(
+              children: [
+                RadioListTile<String>(
+                  title: Text(_tr('မြန်မာ (Burmese)', 'Burmese')),
+                  value: 'my',
+                ),
+                RadioListTile<String>(
+                  title: const Text('English'),
+                  value: 'en',
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
         // ---- appearance ----
-        const Text(
-          'Appearance',
+        Text(
+          _tr('အသွင်အပြင်', 'Appearance'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 6),
@@ -476,18 +571,20 @@ class _SettingsTabState extends State<SettingsTab> {
           child: RadioGroup<String>(
             groupValue: store.themeMode,
             onChanged: (v) => v != null ? _setTheme(v) : null,
-            child: const Column(
+            child: Column(
               children: [
                 RadioListTile<String>(
-                  title: Text('အလင်း — အပြာနု (Light)'),
+                  title: Text(
+                    _tr('အလင်း — အပြာနု (Light)', 'Light — Light Blue'),
+                  ),
                   value: 'light',
                 ),
                 RadioListTile<String>(
-                  title: Text('အမှောင် (Dark)'),
+                  title: Text(_tr('အမှောင် (Dark)', 'Dark')),
                   value: 'dark',
                 ),
                 RadioListTile<String>(
-                  title: Text('စစ်စတန် (System)'),
+                  title: Text(_tr('စစ်စတန် (System)', 'System default')),
                   value: 'system',
                 ),
               ],
@@ -495,17 +592,25 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'Kill Switch',
+        Text(
+          _tr('Kill Switch', 'Kill Switch'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 6),
         Card(
           elevation: 0,
           child: SwitchListTile(
-            title: const Text('VPN ပြုတ်ရင် အင်တာနက် ပိတ်ထားမယ်'),
+            title: Text(
+              _tr(
+                'VPN ပြုတ်ရင် အင်တာနက် ပိတ်ထားမယ်',
+                'Block internet when VPN disconnects',
+              ),
+            ),
             subtitle: Text(
-              'VPN ချိတ်မထားချိန် အင်တာနက် မသုံးရအောင် ပိတ်တာ — IP မပေါက်စေဖို့။ အပြည့်အဝ အလုပ်လုပ်ဖို့ Android system setting ထဲမှာ AMKT VPN အတွက် "Block connections without VPN" ဖွင့်ရမယ်။',
+              _tr(
+                'VPN ချိတ်မထားချိန် အင်တာနက် မသုံးရအောင် ပိတ်တာ — IP မပေါက်စေဖို့။ အပြည့်အဝ အလုပ်လုပ်ဖို့ Android system setting ထဲမှာ AMKT VPN အတွက် "Block connections without VPN" ဖွင့်ရမယ်။',
+                'Blocks internet while VPN is disconnected to prevent IP leaks. For full protection, enable "Block connections without VPN" for AMKT VPN in Android system settings.',
+              ),
               style: TextStyle(color: muted, fontSize: 12),
             ),
             value: store.killSwitch,
@@ -518,11 +623,17 @@ class _SettingsTabState extends State<SettingsTab> {
               if (value) {
                 messenger.showSnackBar(
                   SnackBar(
-                    content: const Text(
-                      'Kill switch ဖွင့်ပြီးပြီ — အပြည့်အဝ အလုပ်လုပ်ဖို့ system setting မှာ "Block connections without VPN" ဖွင့်ပါ။',
+                    content: Text(
+                      _tr(
+                        'Kill switch ဖွင့်ပြီးပြီ — အပြည့်အဝ အလုပ်လုပ်ဖို့ system setting မှာ "Block connections without VPN" ဖွင့်ပါ။',
+                        'Kill switch enabled — enable "Block connections without VPN" in system settings for full protection.',
+                      ),
                     ),
                     action: SnackBarAction(
-                      label: 'System setting ဖွင့်မယ်',
+                      label: _tr(
+                        'System setting ဖွင့်မယ်',
+                        'Open system settings',
+                      ),
                       onPressed: () =>
                           VpnEngine.instance.openSystemVpnSettings(),
                     ),
@@ -534,8 +645,8 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'App ရွေးချယ် VPN',
+        Text(
+          _tr('App ရွေးချယ် VPN', 'Per-App VPN'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         const SizedBox(height: 6),
@@ -543,11 +654,17 @@ class _SettingsTabState extends State<SettingsTab> {
           elevation: 0,
           child: ListTile(
             leading: const Icon(Icons.apps),
-            title: const Text('ဘယ် app တွေ VPN သုံးမလဲ'),
+            title: Text(_tr('ဘယ် app တွေ VPN သုံးမလဲ', 'Apps using VPN')),
             subtitle: Text(
               store.perAppPackages.isEmpty
-                  ? 'မရွေးထားဘူး — app အားလုံး VPN သုံးနေပါတယ်။'
-                  : 'App ${store.perAppPackages.length} ခု ရွေးထားတယ် — အဲဒီ app တွေပဲ VPN သုံးမယ်။',
+                  ? _tr(
+                      'မရွေးထားဘူး — app အားလုံး VPN သုံးနေပါတယ်။',
+                      'No apps selected — all apps use VPN.',
+                    )
+                  : _tr(
+                      'App ${store.perAppPackages.length} ခု ရွေးထားတယ် — အဲဒီ app တွေပဲ VPN သုံးမယ်။',
+                      '${store.perAppPackages.length} apps selected — only those apps use VPN.',
+                    ),
               style: TextStyle(color: muted, fontSize: 12),
             ),
             trailing: const Icon(Icons.chevron_right),
@@ -566,11 +683,14 @@ class _SettingsTabState extends State<SettingsTab> {
             mode: LaunchMode.externalApplication,
           ),
           icon: const Icon(Icons.send),
-          label: const Text('Telegram — @amktvpn'),
+          label: Text(_tr('Telegram — @amktvpn', 'Telegram — @amktvpn')),
         ),
         const SizedBox(height: 24),
         Text(
-          'AMKT VPN ${AmktConfig.currentVersion}\nCore: sing-box 1.14.4 (VLESS / VMess / Trojan / Shadowsocks)',
+          _tr(
+            'AMKT VPN ${AmktConfig.currentVersion}\nCore: sing-box 1.14.4 (VLESS / VMess / Trojan / Shadowsocks)',
+            'AMKT VPN ${AmktConfig.currentVersion}\nCore: sing-box 1.14.4 (VLESS / VMess / Trojan / Shadowsocks)',
+          ),
           textAlign: TextAlign.center,
           style: TextStyle(color: faint, fontSize: 12),
         ),

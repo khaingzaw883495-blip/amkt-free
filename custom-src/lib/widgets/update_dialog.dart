@@ -47,8 +47,10 @@ class _UpdateDialogState extends State<UpdateDialog> {
     // FileProvider code_cache bug, now fixed in app_update.dart).
     late final String path;
     try {
-      path =
-          await AppUpdateService.downloadApk(widget.info.apkUrl, (received, total) {
+      path = await AppUpdateService.downloadApk(widget.info.apkUrl, (
+        received,
+        total,
+      ) {
         if (!mounted) return;
         setState(() {
           _progress = total != null && total > 0 ? received / total : null;
@@ -89,9 +91,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       canPop: !downloading,
       child: AlertDialog(
         backgroundColor: const Color(0xFF1E1A3A),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Row(
           children: [
             Icon(Icons.system_update, color: Color(0xFF22D3EE)),
@@ -114,8 +114,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
               ),
               if (info.notes.isNotEmpty) ...[
                 const SizedBox(height: 10),
-                Text(info.notes,
-                    style: const TextStyle(color: Colors.white70)),
+                Text(info.notes, style: const TextStyle(color: Colors.white70)),
               ],
               if (_state == _DlState.needPermission) ...[
                 const SizedBox(height: 14),
@@ -139,13 +138,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   color: const Color(0xFF22D3EE),
                 ),
                 const SizedBox(height: 8),
-                Text(_progressText,
-                    style: const TextStyle(color: Colors.white70)),
+                Text(
+                  _progressText,
+                  style: const TextStyle(color: Colors.white70),
+                ),
               ],
               if (_state == _DlState.error && _error != null) ...[
                 const SizedBox(height: 14),
-                Text(_error!,
-                    style: const TextStyle(color: Colors.redAccent)),
+                Text(_error!, style: const TextStyle(color: Colors.redAccent)),
               ],
             ],
           ),
@@ -164,7 +164,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
           if (_state == _DlState.idle || _state == _DlState.error)
             ElevatedButton(
               onPressed: _startUpdate,
-              child: Text(_state == _DlState.error ? 'ထပ်လုပ်မည်' : 'Update လုပ်မည်'),
+              child: Text(
+                _state == _DlState.error ? 'ထပ်လုပ်မည်' : 'Update လုပ်မည်',
+              ),
             ),
           if (_state == _DlState.needPermission)
             ElevatedButton(

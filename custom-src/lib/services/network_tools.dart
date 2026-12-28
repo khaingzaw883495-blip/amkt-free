@@ -18,9 +18,7 @@ class IpInfo {
   String get countryFlag {
     final code = countryCode.toUpperCase();
     if (code.length != 2) return '🌐';
-    return String.fromCharCodes(
-      code.codeUnits.map((c) => 0x1F1E6 + c - 0x41),
-    );
+    return String.fromCharCodes(code.codeUnits.map((c) => 0x1F1E6 + c - 0x41));
   }
 }
 
@@ -121,7 +119,10 @@ class NetworkToolsService {
       for (var i = 0; i < 3; i++) {
         if (cancelled()) {
           return const SpeedtestProgress(
-              stage: 'error', progress: 0, error: 'ပယ်ဖျက်လိုက်ပြီ');
+            stage: 'error',
+            progress: 0,
+            error: 'ပယ်ဖျက်လိုက်ပြီ',
+          );
         }
         final sw = Stopwatch()..start();
         final res = await client
@@ -143,15 +144,16 @@ class NetworkToolsService {
       }
       pingSamples.sort();
       pingMs = pingSamples[pingSamples.length ~/ 2]; // median
-      onProgress?.call(SpeedtestProgress(
-        stage: 'download',
-        progress: 0.3,
-        pingMs: pingMs,
-      ));
+      onProgress?.call(
+        SpeedtestProgress(stage: 'download', progress: 0.3, pingMs: pingMs),
+      );
 
       if (cancelled()) {
         return const SpeedtestProgress(
-            stage: 'error', progress: 0, error: 'ပယ်ဖျက်လိုက်ပြီ');
+          stage: 'error',
+          progress: 0,
+          error: 'ပယ်ဖျက်လိုက်ပြီ',
+        );
       }
 
       // 2. Download test (~5 MB streamed for live speed updates)
@@ -159,11 +161,13 @@ class NetworkToolsService {
       final dlReq = http.Request(
         'GET',
         Uri.parse(
-            'https://speed.cloudflare.com/__down?bytes=$downloadBytesTarget'),
+          'https://speed.cloudflare.com/__down?bytes=$downloadBytesTarget',
+        ),
       );
       final dlSw = Stopwatch()..start();
-      final dlRes =
-          await client.send(dlReq).timeout(const Duration(seconds: 15));
+      final dlRes = await client
+          .send(dlReq)
+          .timeout(const Duration(seconds: 15));
       var received = 0;
       await for (final chunk in dlRes.stream.timeout(
         const Duration(seconds: 15),
@@ -171,19 +175,24 @@ class NetworkToolsService {
         if (cancelled()) {
           client.close();
           return const SpeedtestProgress(
-              stage: 'error', progress: 0, error: 'ပယ်ဖျက်လိုက်ပြီ');
+            stage: 'error',
+            progress: 0,
+            error: 'ပယ်ဖျက်လိုက်ပြီ',
+          );
         }
         received += chunk.length;
         final secs = dlSw.elapsedMilliseconds / 1000.0;
         if (secs > 0.15) {
           downloadMbps = (received * 8) / (secs * 1000000);
           final frac = (received / downloadBytesTarget).clamp(0.0, 1.0);
-          onProgress?.call(SpeedtestProgress(
-            stage: 'download',
-            progress: 0.3 + frac * 0.4,
-            pingMs: pingMs,
-            downloadMbps: downloadMbps,
-          ));
+          onProgress?.call(
+            SpeedtestProgress(
+              stage: 'download',
+              progress: 0.3 + frac * 0.4,
+              pingMs: pingMs,
+              downloadMbps: downloadMbps,
+            ),
+          );
         }
       }
       dlSw.stop();
@@ -194,16 +203,21 @@ class NetworkToolsService {
 
       if (cancelled()) {
         return const SpeedtestProgress(
-            stage: 'error', progress: 0, error: 'ပယ်ဖျက်လိုက်ပြီ');
+          stage: 'error',
+          progress: 0,
+          error: 'ပယ်ဖျက်လိုက်ပြီ',
+        );
       }
 
       // 3. Upload test (1 MB payload)
-      onProgress?.call(SpeedtestProgress(
-        stage: 'upload',
-        progress: 0.75,
-        pingMs: pingMs,
-        downloadMbps: downloadMbps,
-      ));
+      onProgress?.call(
+        SpeedtestProgress(
+          stage: 'upload',
+          progress: 0.75,
+          pingMs: pingMs,
+          downloadMbps: downloadMbps,
+        ),
+      );
       const uploadSize = 1024 * 1024;
       final payload = Uint8List(uploadSize);
       final ulSw = Stopwatch()..start();

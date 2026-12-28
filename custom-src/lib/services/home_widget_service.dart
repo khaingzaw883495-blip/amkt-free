@@ -35,8 +35,8 @@ class HomeWidgetService {
       final status = connected
           ? 'Connected'
           : connecting
-              ? 'Connecting…'
-              : 'ချိတ်မထားပါ';
+          ? 'Connecting…'
+          : 'ချိတ်မထားပါ';
       final country = server == null
           ? ''
           : '${server.countryFlag} ${server.countryName}';

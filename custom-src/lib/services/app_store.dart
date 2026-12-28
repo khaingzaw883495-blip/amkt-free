@@ -27,12 +27,12 @@ class SubscriptionEntry {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'url': url,
-        'label': label,
-        'isPaid': isPaid,
-        'addedAt': addedAt.toIso8601String(),
-      };
+    'id': id,
+    'url': url,
+    'label': label,
+    'isPaid': isPaid,
+    'addedAt': addedAt.toIso8601String(),
+  };
 
   factory SubscriptionEntry.fromJson(Map<String, dynamic> j) =>
       SubscriptionEntry(
@@ -40,7 +40,8 @@ class SubscriptionEntry {
         url: j['url'] as String? ?? '',
         label: j['label'] as String? ?? '',
         isPaid: j['isPaid'] as bool? ?? false,
-        addedAt: DateTime.tryParse(j['addedAt'] as String? ?? '') ??
+        addedAt:
+            DateTime.tryParse(j['addedAt'] as String? ?? '') ??
             DateTime.fromMillisecondsSinceEpoch(0),
       );
 }
@@ -70,16 +71,16 @@ class ConnectionHistoryEntry {
   });
 
   Map<String, dynamic> toJson() => {
-        'serverName': serverName,
-        'countryCode': countryCode,
-        'countryFlag': countryFlag,
-        'countryName': countryName,
-        'protocol': protocol,
-        'connectedAt': connectedAt.toIso8601String(),
-        'disconnectedAt': disconnectedAt.toIso8601String(),
-        'durationSeconds': durationSeconds,
-        'dataBytes': dataBytes,
-      };
+    'serverName': serverName,
+    'countryCode': countryCode,
+    'countryFlag': countryFlag,
+    'countryName': countryName,
+    'protocol': protocol,
+    'connectedAt': connectedAt.toIso8601String(),
+    'disconnectedAt': disconnectedAt.toIso8601String(),
+    'durationSeconds': durationSeconds,
+    'dataBytes': dataBytes,
+  };
 
   factory ConnectionHistoryEntry.fromJson(Map<String, dynamic> j) =>
       ConnectionHistoryEntry(
@@ -88,11 +89,12 @@ class ConnectionHistoryEntry {
         countryFlag: j['countryFlag'] as String? ?? '🌐',
         countryName: j['countryName'] as String? ?? 'အခြား',
         protocol: j['protocol'] as String? ?? '',
-        connectedAt: DateTime.tryParse(j['connectedAt'] as String? ?? '') ??
+        connectedAt:
+            DateTime.tryParse(j['connectedAt'] as String? ?? '') ??
             DateTime.fromMillisecondsSinceEpoch(0),
         disconnectedAt:
             DateTime.tryParse(j['disconnectedAt'] as String? ?? '') ??
-                DateTime.fromMillisecondsSinceEpoch(0),
+            DateTime.fromMillisecondsSinceEpoch(0),
         durationSeconds: (j['durationSeconds'] as num?)?.toInt() ?? 0,
         dataBytes: (j['dataBytes'] as num?)?.toInt() ?? 0,
       );
@@ -116,6 +118,7 @@ class AppStore {
   static const _kConnectAdAccessUntil = 'connect_ad_access_until';
   static const _kNotifAsked = 'notif_permission_asked';
   static const _kThemeMode = 'theme_mode';
+  static const _kLanguageCode = 'language_code';
   static const _kTotalDataBytes = 'total_data_bytes';
   static const _kServerUseCounts = 'server_use_counts';
   static const _kConnectionHistory = 'connection_history';
@@ -159,14 +162,15 @@ class AppStore {
           .toList();
       if (!entries.any((e) => e.id == freeSubId)) {
         entries.insert(
-            0,
-            SubscriptionEntry(
-              id: freeSubId,
-              url: freeSubscriptionUrl,
-              label: 'AMKT Free',
-              isPaid: false,
-              addedAt: DateTime.now(),
-            ));
+          0,
+          SubscriptionEntry(
+            id: freeSubId,
+            url: freeSubscriptionUrl,
+            label: 'AMKT Free',
+            isPaid: false,
+            addedAt: DateTime.now(),
+          ),
+        );
       }
       return entries;
     } catch (_) {
@@ -201,9 +205,11 @@ class AppStore {
 
   Future<void> _saveServersCache(Map<String, List<VpnServer>> cache) async =>
       _prefs.setString(
-          _kServers,
-          jsonEncode(cache.map((k, v) =>
-              MapEntry(k, v.map((s) => s.toJson()).toList()))));
+        _kServers,
+        jsonEncode(
+          cache.map((k, v) => MapEntry(k, v.map((s) => s.toJson()).toList())),
+        ),
+      );
 
   Future<void> saveServers(String subId, List<VpnServer> servers) async {
     final cache = serversCache;
@@ -226,22 +232,26 @@ class AppStore {
 
   // ------------------------------------------- subscriptions (v1.0.8 restore)
 
-  Future<String> addSubscription(String url,
-      {required bool isPaid, String? id}) async {
-    id ??=
-        'sub-${DateTime.now().millisecondsSinceEpoch}-${url.hashCode.abs()}';
+  Future<String> addSubscription(
+    String url, {
+    required bool isPaid,
+    String? id,
+  }) async {
+    id ??= 'sub-${DateTime.now().millisecondsSinceEpoch}-${url.hashCode.abs()}';
     final uri = Uri.tryParse(url.trim());
     final label = (uri != null && uri.host.isNotEmpty)
         ? uri.host
         : 'Subscription ${subscriptions.length}';
     final entries = subscriptions;
-    entries.add(SubscriptionEntry(
-      id: id,
-      url: url.trim(),
-      label: label,
-      isPaid: isPaid,
-      addedAt: DateTime.now(),
-    ));
+    entries.add(
+      SubscriptionEntry(
+        id: id,
+        url: url.trim(),
+        label: label,
+        isPaid: isPaid,
+        addedAt: DateTime.now(),
+      ),
+    );
     await _saveSubscriptions(entries);
     return id;
   }
@@ -260,11 +270,14 @@ class AppStore {
 
   Future<void> _saveSubscriptions(List<SubscriptionEntry> entries) async {
     await _prefs.setString(
-        _kSubs, jsonEncode(entries.map((e) => e.toJson()).toList()));
+      _kSubs,
+      jsonEncode(entries.map((e) => e.toJson()).toList()),
+    );
   }
 
-  bool get hasOwnSubscription => subscriptions.any((e) =>
-      e.id != freeSubId && isOwnSubscriptionUrl(e.url));
+  bool get hasOwnSubscription => subscriptions.any(
+    (e) => e.id != freeSubId && isOwnSubscriptionUrl(e.url),
+  );
 
   bool isOwnSubscription(String subId) {
     for (final e in subscriptions) {
@@ -311,7 +324,8 @@ class AppStore {
   }
 
   /// Paid/VIP treatment gate: valid no-ads code, Device-ID VIP, or own-panel subscription.
-  bool get hasPaidAccess => hasNoAdsAccess || hasOwnSubscription || hasVipAccess;
+  bool get hasPaidAccess =>
+      hasNoAdsAccess || hasOwnSubscription || hasVipAccess;
 
   /// True when connecting with [server] gets paid/VIP treatment.
   bool hidesAdsFor(VpnServer? server) {
@@ -346,6 +360,12 @@ class AppStore {
 
   Future<void> setThemeMode(String mode) async {
     await _prefs.setString(_kThemeMode, mode);
+  }
+
+  String get languageCode => _prefs.getString(_kLanguageCode) ?? 'my';
+
+  Future<void> setLanguageCode(String code) async {
+    await _prefs.setString(_kLanguageCode, code == 'en' ? 'en' : 'my');
   }
 
   // ------------------------------------------------------- usage info (Marzban)
@@ -450,8 +470,9 @@ class AppStore {
     try {
       final list = jsonDecode(raw) as List;
       return list
-          .map((e) =>
-              ConnectionHistoryEntry.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) => ConnectionHistoryEntry.fromJson(e as Map<String, dynamic>),
+          )
           .toList();
     } catch (_) {
       return const [];
@@ -541,7 +562,7 @@ class AppStore {
   }
 
   Future<void> grantConnectAdAccess() async {
-    final until = DateTime.now().add(const Duration(hours: 5));
+    final until = DateTime.now().add(const Duration(hours: 3));
     await _prefs.setString(_kConnectAdAccessUntil, until.toIso8601String());
   }
 
