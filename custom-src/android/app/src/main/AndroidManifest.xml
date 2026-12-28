@@ -43,6 +43,11 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_vpn" />
+        <!-- Google Mobile Ads official test App ID. Replace only when a
+             production AdMob account and app ID are ready. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
         <!-- FileProvider for the in-app update installer: the downloaded
              APK in the app cache dir is shared with the package installer. -->
         <provider

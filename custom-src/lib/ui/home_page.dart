@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../services/ad_config.dart';
 import '../services/active_users_service.dart';
+import '../services/admob_service.dart';
 import '../models/vpn_server.dart';
 import '../services/app_store.dart';
 import '../services/app_update.dart';
@@ -868,7 +869,7 @@ class _MainScreenState extends State<MainScreen> {
         _buildServerSelectorCard(store),
         const SizedBox(height: 12),
         if (!store.hasPaidAccess) ...[
-          const Center(child: OwnAdBanner()),
+          const Center(child: AdBanner()),
           const SizedBox(height: 12),
         ],
         _buildPlanInfoCard(store),
@@ -1892,7 +1893,7 @@ class _ServerPickerSheetState extends State<_ServerPickerSheet> {
       return const SizedBox.shrink();
     return const Padding(
       padding: EdgeInsets.only(bottom: 12),
-      child: Center(child: OwnAdBanner()),
+      child: Center(child: AdBanner()),
     );
   }
 
@@ -2303,30 +2304,23 @@ class _AddTimeDialog extends StatefulWidget {
 }
 
 class _AddTimeDialogState extends State<_AddTimeDialog> {
-  static const _watchSeconds = 10;
-  int _remaining = _watchSeconds;
-  Timer? _timer;
   bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) return;
-      setState(() => _remaining--);
-      if (_remaining <= 0) _timer?.cancel();
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
 
   Future<void> _watchAndGet() async {
     if (_busy || !widget.credit.canExtend) return;
     setState(() => _busy = true);
+    final watched = await AdMobService.showRewarded();
+    if (!watched) {
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ad could not be loaded. Please try again.'),
+          ),
+        );
+      }
+      return;
+    }
     final ok = await widget.credit.extend();
     if (!mounted) return;
     setState(() => _busy = false);
@@ -2341,7 +2335,6 @@ class _AddTimeDialogState extends State<_AddTimeDialog> {
     final muted = isDark ? Colors.white70 : const Color(0xFF475569);
     final credit = widget.credit;
     final canExtend = credit.canExtend;
-    final watchDone = _remaining <= 0;
     return AlertDialog(
       title: const Text('Add Time'),
       content: Column(
@@ -2362,7 +2355,7 @@ class _AddTimeDialogState extends State<_AddTimeDialog> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'ကြော်ငြာကို ၁၀ စက္ကန့် ပြည့်အောင် ကြည့်ပါ — မပြည့်ခင် ပိတ်ရင် အချိန်တိုးမရပါ',
+                  'Watch the full-screen rewarded ad to receive extra time. Closing it early gives no time.',
                   style: TextStyle(color: muted, fontSize: 13),
                   softWrap: true,
                 ),
@@ -2396,14 +2389,8 @@ class _AddTimeDialogState extends State<_AddTimeDialog> {
           child: const Text('Cancel'),
         ),
         ElevatedButton(
-          onPressed: (canExtend && watchDone && !_busy) ? _watchAndGet : null,
-          child: Text(
-            _busy
-                ? 'ထည့်နေတယ်…'
-                : watchDone
-                ? '၉ နာရီ ထည့်မယ်'
-                : '၁၀ စက္ကန့် စောင့်ပါ ($_remaining)',
-          ),
+          onPressed: (canExtend && !_busy) ? _watchAndGet : null,
+          child: Text(_busy ? 'ထည့်နေတယ်…' : 'Watch ad and add time'),
         ),
       ],
     );

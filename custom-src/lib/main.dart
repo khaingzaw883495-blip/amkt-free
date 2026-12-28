@@ -7,6 +7,7 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tzlocal;
 
 import 'services/active_users_service.dart';
+import 'services/admob_service.dart';
 import 'services/app_store.dart';
 import 'services/buyer_servers.dart';
 import 'services/fcm_service.dart';
@@ -20,6 +21,7 @@ import 'ui/home_page.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(ActiveUsersService.instance.start());
+  unawaited(AdMobService.initialize());
   // Firebase Analytics + FCM: best-effort, never blocks app startup.
   try {
     await Firebase.initializeApp();
