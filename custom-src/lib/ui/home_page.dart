@@ -38,7 +38,8 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> {
+class _MainScreenState extends State<MainScreen>
+    with WidgetsBindingObserver {
   String _tr(AppStore store, String my, String en) =>
       store.languageCode == 'en' ? en : my;
 
@@ -72,14 +73,34 @@ class _MainScreenState extends State<MainScreen> {
   bool _updateDialogShown = false;
   bool _timeExpiredDialogShown = false;
   DateTime? _lastWidgetToggleAt;
+  bool _appOpenAdRequested = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     _stateSub = VpnEngine.instance.stateStream.listen(_onVpnStateChanged);
     _statsSub = VpnEngine.instance.statsStream.listen(_onVpnStats);
     _widgetClickSub = HomeWidget.widgetClicked.listen(_handleWidgetUri);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _store != null) {
+      unawaited(_showAppOpenAdIfEligible());
+    }
+  }
+
+  Future<void> _showAppOpenAdIfEligible() async {
+    final store = _store;
+    if (store == null || store.hasPaidAccess || _appOpenAdRequested) return;
+    _appOpenAdRequested = true;
+    try {
+      await AdMobService.showAppOpenIfEligible(isPaid: store.hasPaidAccess);
+    } finally {
+      _appOpenAdRequested = false;
+    }
   }
 
   void _onVpnStateChanged(VpnState state) {
@@ -235,10 +256,6 @@ class _MainScreenState extends State<MainScreen> {
   Future<bool> _showAddTimeDialog() async {
     final credit = _timeCredit;
     if (credit == null) return false;
-    await launchUrl(
-      Uri.parse('https://asiafilm.org/4/e7bc65934a2fb9eef0e7b8c88cef974e'),
-      mode: LaunchMode.externalApplication,
-    ).catchError((_) => false);
     if (!mounted) return false;
     final added = await showDialog<bool>(
       context: context,
@@ -254,6 +271,7 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stateSub?.cancel();
     _statsSub?.cancel();
     _widgetClickSub?.cancel();
@@ -291,6 +309,9 @@ class _MainScreenState extends State<MainScreen> {
     final launchedUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
     if (mounted && launchedUri != null) _handleWidgetUri(launchedUri);
     await AdConfigService.refresh();
+    if (mounted && !store.hasPaidAccess) {
+      await _showAppOpenAdIfEligible();
+    }
     if (mounted && !store.hasPaidAccess) {
       await OwnAdPopup.showIfEligible(context);
     }
