@@ -1,6 +1,6 @@
 {
-  "version": "1.1.3",
-  "version_code": 15,
-  "apk_url": "https://github.com/khaingzaw883495-blip/amkt-free/releases/download/v1.1.3/app-release.apk",
-  "notes": "AMKT VPN v1.1.3\n• Public IP နံပါတ်ကို UI မှာ ဖျောက်ထားတယ်\n• Referral code UI နဲ့ ၅ နာရီ connection ad cooldown ထည့်ထားတယ်\n• Active users display နဲ့ UI ပြင်ဆင်ချက်များ ပါဝင်တယ်"
+  "version": "1.1.4",
+  "version_code": 18,
+  "apk_url": "https://github.com/khaingzaw883495-blip/amkt-free/releases/download/v1.1.4/app-release.apk",
+  "notes": "AMKT VPN v1.1.4\n• Google AdMob Test Banner, Interstitial, Rewarded နှင့် App Open Ads\n• အသစ်သုံးသူများအတွက် Welcome No-Ads ၃ ရက် အခမဲ့\n• Welcome No-Ads သည် ကြော်ငြာပိတ်ပေးပြီး VIP/Premium Server မဖွင့်ပါ\n• Add Time flow ပြင်ဆင်ချက်များ\n• Own Ad နှင့် server UI ပြင်ဆင်ချက်များ"
 }
