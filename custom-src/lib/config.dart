@@ -75,8 +75,8 @@ class AmktConfig {
   };
 
   /// This build's own version (must match pubspec.yaml).
-  static const String currentVersion = '1.1.3';
-  static const int currentVersionCode = 15;
+  static const String currentVersion = '1.1.4';
+  static const int currentVersionCode = 16;
 
   /// In-app update check: version.json in the same GitHub repo.
   static const String updateJsonUrl =
