@@ -260,7 +260,10 @@ class _MainScreenState extends State<MainScreen>
     final added = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _AddTimeDialog(credit: credit),
+      builder: (_) => _AddTimeDialog(
+        credit: credit,
+        isEnglish: _store?.languageCode == 'en',
+      ),
     );
     if (added == true && mounted) {
       _snack('အချိန် ၉ နာရီ တိုးပြီးပြီ');
@@ -2317,8 +2320,9 @@ class _SpeedtestDialogState extends State<_SpeedtestDialog> {
 /// Add Time dialog: extend BEFORE connecting.
 class _AddTimeDialog extends StatefulWidget {
   final TimeCreditService credit;
+  final bool isEnglish;
 
-  const _AddTimeDialog({required this.credit});
+  const _AddTimeDialog({required this.credit, required this.isEnglish});
 
   @override
   State<_AddTimeDialog> createState() => _AddTimeDialogState();
@@ -2361,9 +2365,11 @@ class _AddTimeDialogState extends State<_AddTimeDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            'VPN မချိတ်ခင် အချိန်တိုးဖို့ ကြော်ငြာ ကြည့်ပေးပါ',
-            style: TextStyle(fontSize: 14),
+          Text(
+            widget.isEnglish
+                ? 'Watch the full rewarded ad to get 9 extra hours.'
+                : 'ကြော်ငြာအပြည့်အစုံကြည့်ပြီး အချိန် ၉ နာရီ ရယူပါ',
+            style: const TextStyle(fontSize: 14),
           ),
           const SizedBox(height: 12),
           Row(
