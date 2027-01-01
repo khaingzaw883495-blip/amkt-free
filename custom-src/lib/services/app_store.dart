@@ -137,6 +137,10 @@ class AppStore {
   final SharedPreferences _prefs;
   AppStore(this._prefs);
 
+  /// Shared preferences handle for feature-local stores. Existing app data
+  /// accessors remain unchanged; SSH uses its own namespaced keys.
+  SharedPreferences get prefs => _prefs;
+
   static Future<AppStore> load() async =>
       AppStore(await SharedPreferences.getInstance());
 

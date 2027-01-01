@@ -21,11 +21,13 @@ import '../services/subscription_service.dart';
 import '../services/time_credit.dart';
 import '../services/vpn_engine.dart';
 import '../services/welcome_noads_service.dart';
+import '../services/ssh_service.dart';
 import '../widgets/ad_banner.dart';
 import '../widgets/interstitial_ad.dart';
 import '../widgets/own_ad_popup.dart';
 import '../widgets/update_dialog.dart';
 import 'settings_page.dart';
+import 'ssh_page.dart';
 
 /// Main screen (v1.0.10) — two bottom tabs: VPN / Settings.
 ///
@@ -49,7 +51,7 @@ class _MainScreenState extends State<MainScreen>
   bool _loading = true;
   bool _refreshing = false;
 
-  /// Bottom tab: 0 = VPN, 1 = Settings (Servers tab removed in v1.0.10).
+  /// Bottom tabs: VPN, Servers, SSH, Settings.
   int _tabIndex = 0;
 
   /// server id -> TCP-connect latency in ms (null = failed);
@@ -523,6 +525,10 @@ class _MainScreenState extends State<MainScreen>
     final engine = VpnEngine.instance;
     final store = _store;
     if (store == null) return;
+    if (SshEngine.instance.currentState == SshConnectionState.connected ||
+        SshEngine.instance.currentState == SshConnectionState.connecting) {
+      await SshEngine.instance.disconnect();
+    }
     if (engine.isConnected || engine.state == VpnState.connecting) {
       await engine.disconnect().catchError((_) {});
       return;
@@ -638,7 +644,7 @@ class _MainScreenState extends State<MainScreen>
         mode: LaunchMode.externalApplication,
       ).catchError((_) => false);
     } else if (action == 'code' && mounted) {
-      setState(() => _tabIndex = 1); // Settings tab (2 tabs total)
+      setState(() => _tabIndex = 3); // Settings tab
     }
   }
 
@@ -848,6 +854,8 @@ class _MainScreenState extends State<MainScreen>
         index: _tabIndex,
         children: [
           _buildVpnTab(store),
+          _buildServersTab(store),
+          SshPage(store: store, timeCredit: _timeCredit),
           SettingsTab(
             store: store,
             onNoAdsChanged: _onNoAdsChanged,
@@ -870,6 +878,14 @@ class _MainScreenState extends State<MainScreen>
             BottomNavigationBarItem(
               icon: Icon(Icons.power_settings_new),
               label: 'VPN',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.dns),
+              label: 'Servers',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.terminal),
+              label: 'SSH',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.settings),
@@ -912,6 +928,35 @@ class _MainScreenState extends State<MainScreen>
           _buildTimeLeftCard(),
         ],
         const SizedBox(height: 14),
+      ],
+    );
+  }
+
+  Widget _buildServersTab(AppStore store) {
+    final servers = store.allServers;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      children: [
+        const Text('Servers', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.public),
+            title: Text(
+              store.selectedServer == null
+                  ? 'Select a VPN server'
+                  : _serverDisplayName(store, store.selectedServer!),
+            ),
+            subtitle: Text('${servers.length} server${servers.length == 1 ? '' : 's'} available'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showServerPickerSheet(store),
+          ),
+        ),
+        if (servers.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('VPN server မရှိသေးပါ')),
+          ),
       ],
     );
   }
