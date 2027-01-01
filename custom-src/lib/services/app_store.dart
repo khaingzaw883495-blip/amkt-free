@@ -124,6 +124,7 @@ class AppStore {
   static const _kTotalDataBytes = 'total_data_bytes';
   static const _kServerUseCounts = 'server_use_counts';
   static const _kConnectionHistory = 'connection_history';
+  static const _kLastTransport = 'last_transport';
 
   static const String freeSubId = 'free';
   static const String manualSubId = 'manual';
@@ -404,6 +405,12 @@ class AppStore {
 
   Future<void> setLanguageCode(String code) async {
     await _prefs.setString(_kLanguageCode, code == 'en' ? 'en' : 'my');
+  }
+
+  String get lastTransport => _prefs.getString(_kLastTransport) ?? 'vpn';
+
+  Future<void> setLastTransport(String value) async {
+    await _prefs.setString(_kLastTransport, value == 'ssh' ? 'ssh' : 'vpn');
   }
 
   // ------------------------------------------------------- usage info (Marzban)

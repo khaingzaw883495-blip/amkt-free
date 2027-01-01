@@ -297,6 +297,16 @@ class _MainScreenState extends State<MainScreen>
       return;
     }
     _lastWidgetToggleAt = now;
+    final store = _store;
+    if (store?.lastTransport == 'ssh') {
+      if (SshEngine.instance.currentState == SshConnectionState.connected ||
+          SshEngine.instance.currentState == SshConnectionState.connecting) {
+        unawaited(SshEngine.instance.disconnect());
+      } else if (mounted) {
+        setState(() => _tabIndex = 2);
+      }
+      return;
+    }
     unawaited(_onConnectPressed());
   }
 
@@ -556,6 +566,7 @@ class _MainScreenState extends State<MainScreen>
       await store.grantConnectAdAccess();
     }
     try {
+      await store.setLastTransport('vpn');
       await PerAppVpnService.applyStoredSelection(store);
       await engine.connect(server);
     } catch (e) {

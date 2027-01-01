@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -32,13 +33,34 @@ class SshRemoteService {
   void _loadCache() {
     final raw = prefs.getString(_cacheKey);
     if (raw != null) {
-      try { _config = SshRemoteConfig.fromJson(jsonDecode(raw) as Map<String, dynamic>); } catch (_) {}
+      try {
+        _config = SshRemoteConfig.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      } catch (_) {}
     }
     final customRaw = prefs.getString(_customKey);
     if (customRaw != null) {
       try {
         final list = jsonDecode(customRaw) as List;
-        _custom = list.whereType<Map>().map((e) => SshServer.fromJson(Map<String, dynamic>.from(e), password: '')).toList();
+        _custom = list.whereType<Map>().map((e) {
+          final server = SshServer.fromJson(Map<String, dynamic>.from(e), password: '');
+          return SshServer(
+            id: server.id,
+            name: server.name,
+            country: server.country,
+            source: server.source,
+            host: server.host,
+            port: server.port,
+            username: server.username,
+            password: '',
+            modes: server.modes,
+            wsPath: server.wsPath,
+            sni: server.sni,
+            headerTemplate: server.headerTemplate,
+            allowInsecure: server.allowInsecure,
+            enabled: server.enabled,
+            isCustom: true,
+          );
+        }).toList();
       } catch (_) {}
     }
   }
@@ -97,6 +119,7 @@ class SshEngine {
   DateTime? connectedSince;
 
   SSHClient? _client;
+  SSHSocket? _socket;
   SSHDynamicForward? _dynamicForward;
 
   void _set(SshConnectionState value, {String? error}) {
@@ -106,18 +129,25 @@ class SshEngine {
   }
 
   Future<void> connect(SshServer server, SshMode mode, {SshNetwork? network}) async {
-    if (mode != SshMode.direct) {
-      throw UnsupportedError('${mode.label} transport is not available in this test build; Direct is supported first.');
-    }
     await disconnect();
     _set(SshConnectionState.connecting);
     currentServer = server;
-    currentMode = mode;
+    currentMode = network?.mode ?? mode;
     try {
       if (server.host.isEmpty || server.port <= 0 || server.username.isEmpty || server.password.isEmpty) {
         throw const FormatException('SSH server details are incomplete');
       }
-      final socket = await SSHSocket.connect(server.host, server.port).timeout(const Duration(seconds: 15));
+      final effectiveMode = network?.mode ?? mode;
+      final effectivePath = network?.wsPath.isNotEmpty == true ? network!.wsPath : server.wsPath;
+      final effectiveSni = network?.sni.isNotEmpty == true ? network!.sni : server.sni;
+      final effectiveHeader = network?.headerTemplate.isNotEmpty == true ? network!.headerTemplate : server.headerTemplate;
+      final socket = await _openTransport(
+        server: server,
+        mode: effectiveMode,
+        path: effectivePath,
+        sni: effectiveSni,
+        header: effectiveHeader,
+      );
       final client = SSHClient(
         socket,
         username: server.username,
@@ -134,18 +164,88 @@ class SshEngine {
           maxConnections: 128,
         ),
       );
+      _socket = socket;
       _client = client;
       _dynamicForward = dynamicForward;
       connectedSince = DateTime.now();
       _set(SshConnectionState.connected);
+      unawaited(_watchUnexpectedDrop(client));
     } catch (e) {
       await _closeQuietly();
       currentServer = null;
       connectedSince = null;
-      final message = e.toString().replaceFirst('Exception: ', '').replaceFirst('SSHException: ', '');
+      final message = _safeError(e, server);
       _set(SshConnectionState.error, error: message);
       rethrow;
     }
+  }
+
+  Future<SSHSocket> _openTransport({
+    required SshServer server,
+    required SshMode mode,
+    required String path,
+    required String sni,
+    required String header,
+  }) async {
+    switch (mode) {
+      case SshMode.direct:
+        return SSHSocket.connect(server.host, server.port, timeout: const Duration(seconds: 15));
+      case SshMode.websocket:
+        return _openWebSocket(server.host, server.port, path, sni.isEmpty ? server.host : sni);
+      case SshMode.tlsSni:
+        final tlsHost = sni.isEmpty ? server.host : sni;
+        final secure = await SecureSocket.connect(
+          tlsHost,
+          server.port,
+          onBadCertificate: server.allowInsecure ? (_) => true : null,
+        ).timeout(const Duration(seconds: 15));
+        return _SocketAdapter.fromStream(
+          secure,
+          onClose: () async => secure.close(),
+          onDestroy: secure.destroy,
+        );
+      case SshMode.customHeader:
+        if (header.trim().isEmpty) throw const FormatException('Custom Header template is empty');
+        final socket = await Socket.connect(server.host, server.port, timeout: const Duration(seconds: 15));
+        final rendered = _renderHeader(header, server.host, server.port);
+        socket.add(utf8.encode(rendered));
+        await socket.flush();
+        return _SocketAdapter.fromStream(
+          socket,
+          onClose: () async => socket.close(),
+          onDestroy: socket.destroy,
+        );
+    }
+  }
+
+  Future<SSHSocket> _openWebSocket(String host, int port, String path, String headerHost) async {
+    final scheme = port == 443 ? 'wss' : 'ws';
+    final uri = Uri(scheme: scheme, host: host, port: port, path: path.isEmpty ? '/' : path);
+    try {
+      final ws = await WebSocket.connect(uri.toString(), headers: {'Host': headerHost}).timeout(const Duration(seconds: 15));
+      return _SocketAdapter.fromStream(
+        ws,
+        onClose: () async => ws.close(),
+        onDestroy: () => unawaited(ws.close()),
+      );
+    } catch (e) {
+      throw SocketException('WebSocket HTTP Upgrade failed for ${uri.toString()}: $e');
+    }
+  }
+
+  String _renderHeader(String template, String host, int port) => template
+      .replaceAll('[host]', host)
+      .replaceAll('[port]', '$port')
+      .replaceAll('[crlf]', '\r\n');
+
+  Future<void> _watchUnexpectedDrop(SSHClient client) async {
+    try {
+      await client.done;
+      if (_client == client && currentState == SshConnectionState.connected) {
+        _set(SshConnectionState.error, error: 'SSH connection dropped — Connect ပြန်နှိပ်ပါ');
+        await disconnect();
+      }
+    } catch (_) {}
   }
 
   Future<void> disconnect() async {
@@ -161,7 +261,54 @@ class SshEngine {
     _dynamicForward = null;
     try { await _client?.disconnect(); } catch (_) { try { await _client?.close(); } catch (_) {} }
     _client = null;
+    try { await _socket?.close(); } catch (_) {}
+    _socket = null;
+  }
+
+  String _safeError(Object error, SshServer server) {
+    var message = error.toString().replaceFirst('Exception: ', '');
+    if (server.username.isNotEmpty) message = message.replaceAll(server.username, '<username>');
+    if (server.password.isNotEmpty) message = message.replaceAll(server.password, '<password>');
+    return message;
   }
 
   String? get localSocksAddress => _dynamicForward == null ? null : '${_dynamicForward!.host}:${_dynamicForward!.port}';
+}
+
+class _SocketAdapter extends SSHSocket {
+  final Stream<Uint8List> _stream;
+  final StreamSink<List<int>> _sink;
+  final Future<void> _done;
+  final Future<void> Function() _onClose;
+  final void Function() _onDestroy;
+
+  _SocketAdapter(this._stream, this._sink, this._done, this._onClose, this._onDestroy);
+
+  factory _SocketAdapter.fromStream(
+    Stream<dynamic> source, {
+    required Future<void> Function() onClose,
+    required void Function() onDestroy,
+  }) {
+    final controller = StreamController<Uint8List>();
+    final outgoing = StreamController<List<int>>();
+    outgoing.stream.listen((bytes) {
+      (source as dynamic).add(bytes);
+    });
+    source.listen(
+      (data) {
+        if (data is List<int>) controller.add(Uint8List.fromList(data));
+        else if (data is String) controller.add(Uint8List.fromList(utf8.encode(data)));
+      },
+      onError: controller.addError,
+      onDone: controller.close,
+      cancelOnError: false,
+    );
+    return _SocketAdapter(controller.stream, outgoing.sink, controller.done, onClose, onDestroy);
+  }
+
+  @override Stream<Uint8List> get stream => _stream;
+  @override StreamSink<List<int>> get sink => _sink;
+  @override Future<void> get done => _done;
+  @override Future<void> close() async { await _onClose(); }
+  @override void destroy() => _onDestroy();
 }

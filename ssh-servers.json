@@ -1,7 +1,44 @@
 {
   "version": 2,
   "updated": "2027-01-01",
-  "networks": [],
+  "networks": [
+    {
+      "id": "network-direct",
+      "name": "Direct",
+      "mode": "direct",
+      "sni": "",
+      "header_template": "",
+      "ws_path": "/",
+      "enabled": true
+    },
+    {
+      "id": "network-websocket",
+      "name": "WebSocket",
+      "mode": "websocket",
+      "sni": "",
+      "header_template": "",
+      "ws_path": "/",
+      "enabled": true
+    },
+    {
+      "id": "network-tls",
+      "name": "TLS-SNI",
+      "mode": "tls",
+      "sni": "",
+      "header_template": "",
+      "ws_path": "/",
+      "enabled": true
+    },
+    {
+      "id": "network-custom-header",
+      "name": "Custom Header",
+      "mode": "custom_header",
+      "sni": "",
+      "header_template": "GET / HTTP/1.1[crlf]Host: [host][crlf]Connection: keep-alive[crlf][crlf]",
+      "ws_path": "/",
+      "enabled": true
+    }
+  ],
   "servers": [
     {
       "id": "shared-01",
@@ -31,10 +68,10 @@
       "username": "itim",
       "password": "itim",
       "modes": [
-        "direct"
+        "websocket"
       ],
       "ws_path": "/",
-      "sni": "",
+      "sni": "d3s25b7nfqpdwq.cloudfront.net",
       "header_template": "",
       "allow_insecure": false,
       "enabled": true
@@ -67,10 +104,10 @@
       "username": "itim",
       "password": "itim",
       "modes": [
-        "direct"
+        "websocket"
       ],
       "ws_path": "/",
-      "sni": "",
+      "sni": "d1eo13nnpcr499.cloudfront.net",
       "header_template": "",
       "allow_insecure": false,
       "enabled": true
@@ -103,10 +140,10 @@
       "username": "itim",
       "password": "itim",
       "modes": [
-        "direct"
+        "websocket"
       ],
       "ws_path": "/",
-      "sni": "",
+      "sni": "d1cd7n56poxrai.cloudfront.net",
       "header_template": "",
       "allow_insecure": false,
       "enabled": true
@@ -139,10 +176,10 @@
       "username": "itim",
       "password": "itim",
       "modes": [
-        "direct"
+        "websocket"
       ],
       "ws_path": "/",
-      "sni": "",
+      "sni": "d1e2i3xixu7ee5.cloudfront.net",
       "header_template": "",
       "allow_insecure": false,
       "enabled": true
@@ -175,10 +212,10 @@
       "username": "itim",
       "password": "itim",
       "modes": [
-        "direct"
+        "websocket"
       ],
       "ws_path": "/",
-      "sni": "",
+      "sni": "d30zuoh3qsjaj.cloudfront.net",
       "header_template": "",
       "allow_insecure": false,
       "enabled": true

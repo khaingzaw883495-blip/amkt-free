@@ -60,6 +60,12 @@ class _SshPageState extends State<SshPage> {
   List<SshServer> _remoteServersOverride = const [];
   List<SshServer> get _servers => [..._remote.servers.where((s) => !s.isCustom), ..._remoteServersOverride];
 
+  List<SshMode> get _availableModes {
+    if (_network != null) return [_network!.mode];
+    final modes = _selected?.modes ?? const <SshMode>[];
+    return modes.isEmpty ? SshMode.values : modes.toSet().toList();
+  }
+
   @override
   void dispose() {
     _sub?.cancel();
@@ -101,6 +107,7 @@ class _SshPageState extends State<SshPage> {
     // Only one transport may be active. VPN reconnect intent is cleared by disconnect().
     await VpnEngine.instance.disconnect();
     try {
+      await widget.store.setLastTransport('ssh');
       await SshEngine.instance.connect(server, _mode, network: _network);
       _tick = DateTime.now();
       if (mounted) setState(() {});
@@ -154,9 +161,9 @@ class _SshPageState extends State<SshPage> {
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<SshMode>(
-            value: _mode,
+            value: _availableModes.contains(_mode) ? _mode : _availableModes.first,
             decoration: const InputDecoration(labelText: 'Mode'),
-            items: SshMode.values.map((m) => DropdownMenuItem(value: m, child: Text(m.label))).toList(),
+            items: _availableModes.map((m) => DropdownMenuItem(value: m, child: Text(m.label))).toList(),
             onChanged: connected || connecting ? null : (value) => setState(() => _mode = value ?? SshMode.direct),
           ),
           const SizedBox(height: 14),
@@ -188,12 +195,12 @@ class _CustomSshForm extends StatefulWidget { const _CustomSshForm(); @override 
 class _CustomSshFormState extends State<_CustomSshForm> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController(), _host = TextEditingController(), _port = TextEditingController(text: '22'), _user = TextEditingController(), _password = TextEditingController(), _path = TextEditingController(text: '/'), _sni = TextEditingController(), _header = TextEditingController();
-  SshMode _mode = SshMode.direct; bool _obscure = true;
+  SshMode _mode = SshMode.direct;
   @override void dispose() { for (final c in [_name,_host,_port,_user,_password,_path,_sni,_header]) c.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => Padding(padding: EdgeInsets.only(left: 16, right: 16, top: 12, bottom: MediaQuery.viewInsetsOf(context).bottom + 16), child: Form(key: _form, child: ListView(shrinkWrap: true, children: [
     const Text('Custom Server', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
     for (final item in [(_name, 'Name'),(_host, 'Host'),(_port, 'Port'),(_user, 'Username')]) Padding(padding: const EdgeInsets.only(top: 10), child: TextFormField(controller: item.$1, decoration: InputDecoration(labelText: item.$2), validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null)),
-    Padding(padding: const EdgeInsets.only(top: 10), child: TextFormField(controller: _password, obscureText: _obscure, decoration: InputDecoration(labelText: 'Password', suffixIcon: IconButton(onPressed: () => setState(() => _obscure = !_obscure), icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off))), validator: (v) => (v == null || v.isEmpty) ? 'Required' : null)),
+    Padding(padding: const EdgeInsets.only(top: 10), child: TextFormField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password'), validator: (v) => (v == null || v.isEmpty) ? 'Required' : null)),
     const SizedBox(height: 10), DropdownButtonFormField<SshMode>(value: _mode, decoration: const InputDecoration(labelText: 'Mode'), items: SshMode.values.map((m) => DropdownMenuItem(value: m, child: Text(m.label))).toList(), onChanged: (v) => setState(() => _mode = v ?? SshMode.direct)),
     for (final item in [(_path, 'WS Path'),(_sni, 'SNI/Host'),(_header, 'Custom Header template')]) Padding(padding: const EdgeInsets.only(top: 10), child: TextFormField(controller: item.$1, decoration: InputDecoration(labelText: item.$2), maxLines: item.$1 == _header ? 3 : 1)),
     const SizedBox(height: 14), ElevatedButton(onPressed: () { if (!_form.currentState!.validate()) return; Navigator.pop(context, SshServer(id: 'custom-${DateTime.now().microsecondsSinceEpoch}', name: _name.text.trim(), country: '', source: 'custom', host: _host.text.trim(), port: int.tryParse(_port.text.trim()) ?? 22, username: _user.text.trim(), password: _password.text, modes: [_mode], wsPath: _path.text.trim().isEmpty ? '/' : _path.text.trim(), sni: _sni.text.trim(), headerTemplate: _header.text, allowInsecure: false, enabled: true, isCustom: true)); }, child: const Text('Save')),
