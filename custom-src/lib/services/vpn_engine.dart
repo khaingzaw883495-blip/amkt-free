@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:sing_box/sing_box.dart';
@@ -75,6 +76,7 @@ class VpnEngine {
   VpnServer? _lastServer;
   int _reconnectAttempts = 0;
   bool _reconnectPending = false;
+  bool _sshTunnel = false;
 
   void _setState(VpnState s, {String? error}) {
     _state = s;
@@ -238,6 +240,64 @@ class VpnEngine {
     }
   }
 
+  /// Starts the Android system-wide TUN route with a SOCKS outbound pointing
+  /// at the SSH dynamic forward. This deliberately does not set the normal
+  /// VPN reconnect intent, so an SSH drop never triggers VPN reconnect logic.
+  Future<void> connectSocksTunnel({required String host, required int port}) async {
+    _wantConnected = false;
+    _lastServer = null;
+    _reconnectAttempts = 0;
+    await _stopCurrent();
+    _sshTunnel = true;
+    _connectedSince = null;
+    _setState(VpnState.connecting);
+    final config = <String, dynamic>{
+      'log': {'level': 'error'},
+      'dns': {
+        'servers': [
+          {
+            'type': 'https',
+            'tag': 'ssh-dns',
+            'server': '1.1.1.1',
+            'path': '/dns-query',
+            'detour': 'ssh-socks',
+          },
+        ],
+        'final': 'ssh-dns',
+        'strategy': 'prefer_ipv4',
+      },
+      'inbounds': [
+        {
+          'type': 'tun',
+          'tag': 'ssh-tun',
+          'interface_name': 'amkt-ssh',
+          'address': ['172.19.0.1/30'],
+          'auto_route': true,
+          'strict_route': true,
+        },
+      ],
+      'outbounds': [
+        {'type': 'socks', 'tag': 'ssh-socks', 'server': host, 'server_port': port},
+        {'type': 'direct', 'tag': 'direct'},
+        {'type': 'block', 'tag': 'block'},
+      ],
+      'route': {
+        'auto_detect_interface': true,
+        'final': 'ssh-socks',
+        'rules': [
+          {'protocol': 'dns', 'action': 'hijack-dns'},
+        ],
+      },
+    };
+    try {
+      await SingBox.instance.connect(jsonEncode(config), applyRules: false);
+    } catch (e) {
+      _sshTunnel = false;
+      _setState(VpnState.error, error: e.toString());
+      rethrow;
+    }
+  }
+
   /// Manual disconnect: clears the auto-reconnect intent first, so the
   /// watchdog never re-connects after the user tapped Disconnect.
   Future<void> disconnect() async {
@@ -250,6 +310,7 @@ class VpnEngine {
   /// Stops the running tunnel without touching the reconnect intent.
   Future<void> _stopCurrent() async {
     await SingBox.instance.disconnect().catchError((_) {});
+    _sshTunnel = false;
     currentServer = null;
     _connectedSince = null;
     _emitStats(const VpnStats());

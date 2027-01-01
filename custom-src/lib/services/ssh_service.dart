@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/ssh_models.dart';
+import 'vpn_engine.dart';
 
 const sshServersUrl = 'https://raw.githubusercontent.com/khaingzaw883495-blip/amkt-free/main/ssh-servers.json';
 
@@ -167,6 +168,10 @@ class SshEngine {
       _socket = socket;
       _client = client;
       _dynamicForward = dynamicForward;
+      await VpnEngine.instance.connectSocksTunnel(
+        host: dynamicForward.host,
+        port: dynamicForward.port,
+      );
       connectedSince = DateTime.now();
       _set(SshConnectionState.connected);
       unawaited(_watchUnexpectedDrop(client));
@@ -249,6 +254,7 @@ class SshEngine {
   }
 
   Future<void> disconnect() async {
+    await VpnEngine.instance.disconnect();
     await _closeQuietly();
     currentServer = null;
     currentMode = null;

@@ -179,7 +179,7 @@ class _SshPageState extends State<SshPage> {
           if (connected && engine.localSocksAddress != null) ...[
             const SizedBox(height: 4),
             Text('Local SOCKS: ${engine.localSocksAddress}', style: Theme.of(context).textTheme.bodySmall),
-            Text('Test build: system traffic routing is not enabled yet.', style: Theme.of(context).textTheme.bodySmall),
+            Text('System traffic is routed through SSH.', style: Theme.of(context).textTheme.bodySmall),
           ],
         ]))),
         const SizedBox(height: 10),
