@@ -41,14 +41,14 @@
   ],
   "servers": [
     {
-      "id": "shared-01",
-      "name": "Thailand-01",
+      "id": "th-good-1-direct",
+      "name": "Thailand SSH 1",
       "country": "TH",
       "source": "shared",
-      "host": "th1.ohm1.online",
+      "host": "t1.itimaek.online",
       "port": 22,
-      "username": "itim",
-      "password": "itim",
+      "username": "aekvpn",
+      "password": "aekvpn",
       "modes": [
         "direct"
       ],
@@ -59,11 +59,101 @@
       "enabled": true
     },
     {
-      "id": "shared-02",
-      "name": "Thailand-01(C)",
+      "id": "th-good-1-tls",
+      "name": "Thailand SSH 1 TLS",
       "country": "TH",
       "source": "shared",
-      "host": "d3s25b7nfqpdwq.cloudfront.net",
+      "host": "t1.itimaek.online",
+      "port": 443,
+      "username": "aekvpn",
+      "password": "aekvpn",
+      "modes": [
+        "tls"
+      ],
+      "ws_path": "/",
+      "sni": "t1.itimaek.online",
+      "header_template": "",
+      "allow_insecure": true,
+      "enabled": true
+    },
+    {
+      "id": "th-good-2-direct",
+      "name": "Thailand SSH 2",
+      "country": "TH",
+      "source": "shared",
+      "host": "t2.itimaek.online",
+      "port": 22,
+      "username": "aekvpn",
+      "password": "aekvpn",
+      "modes": [
+        "direct"
+      ],
+      "ws_path": "/",
+      "sni": "",
+      "header_template": "",
+      "allow_insecure": false,
+      "enabled": true
+    },
+    {
+      "id": "th-good-2-tls",
+      "name": "Thailand SSH 2 TLS",
+      "country": "TH",
+      "source": "shared",
+      "host": "t2.itimaek.online",
+      "port": 443,
+      "username": "aekvpn",
+      "password": "aekvpn",
+      "modes": [
+        "tls"
+      ],
+      "ws_path": "/",
+      "sni": "t2.itimaek.online",
+      "header_template": "",
+      "allow_insecure": true,
+      "enabled": true
+    },
+    {
+      "id": "th-good-3-direct",
+      "name": "Thailand SSH 3",
+      "country": "TH",
+      "source": "shared",
+      "host": "t3.itimaek.online",
+      "port": 22,
+      "username": "aekvpn",
+      "password": "aekvpn",
+      "modes": [
+        "direct"
+      ],
+      "ws_path": "/",
+      "sni": "",
+      "header_template": "",
+      "allow_insecure": false,
+      "enabled": true
+    },
+    {
+      "id": "th-good-3-tls",
+      "name": "Thailand SSH 3 TLS",
+      "country": "TH",
+      "source": "shared",
+      "host": "t3.itimaek.online",
+      "port": 443,
+      "username": "aekvpn",
+      "password": "aekvpn",
+      "modes": [
+        "tls"
+      ],
+      "ws_path": "/",
+      "sni": "t3.itimaek.online",
+      "header_template": "",
+      "allow_insecure": true,
+      "enabled": true
+    },
+    {
+      "id": "th-good-1-ws",
+      "name": "Thailand SSH 1 WS",
+      "country": "TH",
+      "source": "shared",
+      "host": "d11jntydd9dfbk.cloudfront.net",
       "port": 80,
       "username": "itim",
       "password": "itim",
@@ -71,35 +161,17 @@
         "websocket"
       ],
       "ws_path": "/",
-      "sni": "d3s25b7nfqpdwq.cloudfront.net",
+      "sni": "c1.itimaek.online",
       "header_template": "",
       "allow_insecure": false,
       "enabled": true
     },
     {
-      "id": "shared-03",
-      "name": "Thailand-02",
+      "id": "th-good-2-ws",
+      "name": "Thailand SSH 2 WS",
       "country": "TH",
       "source": "shared",
-      "host": "th2.ohm1.online",
-      "port": 22,
-      "username": "itim",
-      "password": "itim",
-      "modes": [
-        "direct"
-      ],
-      "ws_path": "/",
-      "sni": "",
-      "header_template": "",
-      "allow_insecure": false,
-      "enabled": true
-    },
-    {
-      "id": "shared-04",
-      "name": "Thailand-02(C)",
-      "country": "TH",
-      "source": "shared",
-      "host": "d1eo13nnpcr499.cloudfront.net",
+      "host": "d1kjua3su3ms6m.cloudfront.net",
       "port": 80,
       "username": "itim",
       "password": "itim",
@@ -107,133 +179,7 @@
         "websocket"
       ],
       "ws_path": "/",
-      "sni": "d1eo13nnpcr499.cloudfront.net",
-      "header_template": "",
-      "allow_insecure": false,
-      "enabled": true
-    },
-    {
-      "id": "shared-05",
-      "name": "Thailand-03",
-      "country": "TH",
-      "source": "shared",
-      "host": "th3.ohm1.online",
-      "port": 22,
-      "username": "itim",
-      "password": "itim",
-      "modes": [
-        "direct"
-      ],
-      "ws_path": "/",
-      "sni": "",
-      "header_template": "",
-      "allow_insecure": false,
-      "enabled": true
-    },
-    {
-      "id": "shared-06",
-      "name": "Thailand-03(C)",
-      "country": "TH",
-      "source": "shared",
-      "host": "d1cd7n56poxrai.cloudfront.net",
-      "port": 80,
-      "username": "itim",
-      "password": "itim",
-      "modes": [
-        "websocket"
-      ],
-      "ws_path": "/",
-      "sni": "d1cd7n56poxrai.cloudfront.net",
-      "header_template": "",
-      "allow_insecure": false,
-      "enabled": true
-    },
-    {
-      "id": "shared-07",
-      "name": "Thailand-04",
-      "country": "TH",
-      "source": "shared",
-      "host": "th4.ohm1.online",
-      "port": 22,
-      "username": "itim",
-      "password": "itim",
-      "modes": [
-        "direct"
-      ],
-      "ws_path": "/",
-      "sni": "",
-      "header_template": "",
-      "allow_insecure": false,
-      "enabled": true
-    },
-    {
-      "id": "shared-08",
-      "name": "Thailand-04(C)",
-      "country": "TH",
-      "source": "shared",
-      "host": "d1e2i3xixu7ee5.cloudfront.net",
-      "port": 80,
-      "username": "itim",
-      "password": "itim",
-      "modes": [
-        "websocket"
-      ],
-      "ws_path": "/",
-      "sni": "d1e2i3xixu7ee5.cloudfront.net",
-      "header_template": "",
-      "allow_insecure": false,
-      "enabled": true
-    },
-    {
-      "id": "shared-09",
-      "name": "Thailand-05",
-      "country": "TH",
-      "source": "shared",
-      "host": "th5.ohm1.online",
-      "port": 22,
-      "username": "itim",
-      "password": "itim",
-      "modes": [
-        "direct"
-      ],
-      "ws_path": "/",
-      "sni": "",
-      "header_template": "",
-      "allow_insecure": false,
-      "enabled": true
-    },
-    {
-      "id": "shared-10",
-      "name": "Thailand-05(C)",
-      "country": "TH",
-      "source": "shared",
-      "host": "d30zuoh3qsjaj.cloudfront.net",
-      "port": 80,
-      "username": "itim",
-      "password": "itim",
-      "modes": [
-        "websocket"
-      ],
-      "ws_path": "/",
-      "sni": "d30zuoh3qsjaj.cloudfront.net",
-      "header_template": "",
-      "allow_insecure": false,
-      "enabled": true
-    },
-    {
-      "id": "shared-11",
-      "name": "ZCAT_01",
-      "country": "TH",
-      "source": "shared",
-      "host": "cat1.ohm1.online",
-      "port": 22,
-      "username": "itim",
-      "password": "itim",
-      "modes": [
-        "direct"
-      ],
-      "ws_path": "/",
-      "sni": "",
+      "sni": "c2.itimaek.online",
       "header_template": "",
       "allow_insecure": false,
       "enabled": true
